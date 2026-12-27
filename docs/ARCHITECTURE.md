@@ -4,14 +4,14 @@
 
 ## Use case và ranh giới
 
-Người dùng phổ thông Việt Nam cần biết có nên dừng giao dịch và xác minh qua kênh nào. Hôm nay họ xem hướng dẫn và kiểm tra kết nối. Người vận hành dùng /health để biết tiến trình còn phản hồi và /ready để kiểm tra PostgreSQL, phiên bản schema và quyền SELECT. Hai phép kiểm tra độc lập, không xác nhận chất lượng AI.
+Người dùng phổ thông Việt Nam cần biết có nên dừng giao dịch và xác minh qua kênh nào. Bản 2.8 cho phép kiểm tra văn bản và URL trên web. Người vận hành dùng /health để biết tiến trình còn phản hồi và /ready để kiểm tra PostgreSQL, phiên bản schema và quyền SELECT. Hai phép kiểm tra độc lập, không xác nhận chất lượng AI.
 
 MVP nhận tin nhắn, email dạng văn bản, URL hoặc ảnh chứa chữ/QR. Người dùng theo dõi tiến độ, kiểm tra bằng chứng cụ thể, lấy báo cáo và xóa yêu cầu. Sau MVP thêm ảnh pháp chứng, giọng nói, video, tri thức và nguồn danh tiếng. Không nhận diện danh tính sinh trắc học.
 
 ~~~mermaid
 flowchart LR
  Browser --> Web[Next.js SSR]
- Web -->|GET health và ready| API[FastAPI]
+ Web -->|health, ready, analyses| API[FastAPI]
  API --> PG[(PostgreSQL 17)]
  PG -->|Nhận việc| Queue[Worker]
  Queue --> Graph[Orchestrator]
@@ -21,7 +21,15 @@ flowchart LR
  Graph -->|Ghi trạng thái và kết quả| PG
 ~~~
 
-Nét đứt là thiết kế tương lai. Web chỉ gọi hai đường dẫn cố định từ server, không chuyển cookie, không theo redirect. Không cần mở CORS. API trả mã 503 chung khi DB chưa sẵn sàng. Không cache trạng thái. Log dùng mẫu route, HTTP status, request ID do server tạo. Tắt access log của Uvicorn để tránh ghi query. Chỉ chạy local, chưa có xác thực hay giới hạn tần suất. Trước khi mở mạng phải thêm HTTPS, hạn mức, kiểm soát tài liệu API và lọc log tại proxy.
+Nét đứt là thiết kế tương lai. API trả mã 503 chung khi DB chưa sẵn sàng. Log dùng mẫu route, HTTP status, request ID do server tạo. Tắt access log của Uvicorn để tránh ghi query. Chỉ chạy local. Trước khi mở mạng phải thêm HTTPS, rà soát hạn mức, kiểm soát tài liệu API và lọc log tại proxy.
+
+## Trung tâm phân tích · 2.8
+
+Next SSR lấy health và ready khi tải trang. Route Handler cùng origin chỉ chuyển tiếp POST analyses, GET/DELETE theo UUID, GET events và report với tùy chọn download=true. Đích lấy từ API_ORIGIN trên server. Giới hạn POST 64 KiB khi đọc luồng. Chỉ chuyển Authorization, Idempotency-Key và Content-Type. Không chuyển cookie, theo redirect hay cache. Không cần mở CORS. Các lượt qua web dùng chung địa chỉ proxy nên cần xem lại hạn mức trước khi mở rộng.
+
+Một biểu mẫu React dùng CSS hiện có. Token khách và khóa gửi lại nằm trong bộ nhớ theo lượt. Client đọc events tối đa 60 lần, cách nhau 1,5 giây, rồi cho phép thử lại. Trình bày lịch sử worker theo đúng thứ tự. API hiện chưa đo riêng thời gian từng agent. Khi xóa hoặc hết hạn, hủy đọc đang chờ. Tải lại trang mất mã phiên. Máy chủ quyết định quyền truy cập và TTL.
+
+Báo cáo kiểm tra kiểu dữ liệu và biên vị trí trước khi tô sáng theo điểm mã Unicode. React hiển thị chuỗi gốc dưới dạng văn bản. Bản TXT được tải qua fetch có xác thực và URL blob tạm. Dùng [Playwright với Microsoft Edge](https://playwright.dev/docs/browsers) làm công cụ kiểm thử phát triển.
 
 ## Quyết định
 

@@ -4,7 +4,15 @@
 
 An agentic, multimodal AI system for online scam detection, deepfake analysis, and identity fraud risk assessment.
 
-**MVP 2.7** tự động phân tích văn bản và URL rồi tạo báo cáo tiếng Việt qua API, có thể tải về dạng văn bản. Trang chủ hiện chỉ hiển thị trạng thái API và DB. Điểm và mức rủi ro vẫn đang thử nghiệm nội bộ.
+**MVP 2.8** cho phép kiểm tra văn bản và URL trên web, xem tiến độ, bằng chứng, khuyến nghị và tải báo cáo tiếng Việt. Phân tích sử dụng quy tắc cục bộ. Điểm và mức rủi ro vẫn đang thử nghiệm nội bộ.
+
+### Thử Trung tâm phân tích sau khi khởi động Docker
+
+1. Mở [trang chủ](http://127.0.0.1:3000), chọn Văn bản và nhập `🔎 Hãy gửi mã OTP cho tôi.` hoặc chọn URL và nhập `https://example.invalid/`. Chỉ dùng dữ liệu tổng hợp.
+2. Chọn **Phân tích ngay**. Xem các sự kiện xử lý, chọn từng dấu hiệu để đối chiếu vị trí trong bản gốc. Đọc giới hạn kể cả khi không phát hiện dấu hiệu.
+3. Chọn **Tải báo cáo TXT** nếu cần, rồi **Xóa dữ liệu** để xóa yêu cầu trên máy chủ. Tệp đã tải vẫn ở máy bạn. **Lượt mới** hoặc tải lại trang sẽ bỏ mã phiên, mất khả năng xóa thủ công. Phiên hết hạn sau 15 phút và tác vụ nền dọn dữ liệu hết hạn.
+
+Để kiểm thử trình duyệt với Docker đang chạy và Microsoft Edge đã cài, từ gốc repo chạy `npm.cmd --prefix apps/web ci` rồi `npm.cmd --prefix apps/web run test:browser`. Hai kịch bản dùng Edge headless ở 1366×900 và mô phỏng cảm ứng 360×800, gửi dữ liệu tổng hợp tới web local.
 
 [Đặc tả](docs/PROJECT_SPEC.md) · [Kiến trúc và ERD](docs/ARCHITECTURE.md) · [Lộ trình](ROADMAP.md) · [Tiến độ](PROGRESS.md) · [Quy tắc](AGENTS.md)
 
@@ -131,7 +139,7 @@ Set-Location apps/api
 .venv\Scripts\python.exe -m deepguard.worker
 ~~~
 
-Mở [trang chủ](http://127.0.0.1:3000) và chọn **Kiểm tra lại kết nối**. Khi chưa cấu hình DB, trang hiện API đã kết nối và DB chưa sẵn sàng. Nếu đổi cổng API, đặt API_ORIGIN trong apps/web/.env.local rồi khởi động lại web. Dùng Ctrl+C để dừng mỗi tiến trình.
+Mở [trang chủ](http://127.0.0.1:3000) và xem trạng thái ở chân trang. Tải lại trước khi nhập để cập nhật kết nối. Khi chưa cấu hình DB, trang hiện API đã kết nối và DB chưa sẵn sàng. Nếu đổi cổng API, đặt API_ORIGIN trong apps/web/.env.local rồi khởi động lại web. Dùng Ctrl+C để dừng mỗi tiến trình.
 
 ## Kết nối database phát triển
 

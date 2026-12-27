@@ -1,6 +1,12 @@
 # Tiến độ · 27/12/2026
 
-**MVP 2.7 đã triển khai local, chờ duyệt.** Repo sạch tại c44d382 trước mốc này.
+**MVP 2.8 đã triển khai, còn kiểm thử trình duyệt.** Repo sạch tại 29f7216 trước mốc này.
+
+## Milestone 2.8 · 27/12/2026
+
+- Trang chủ có Trung tâm phân tích văn bản/URL, giao diện sáng/tối, sự kiện worker, báo cáo, tô sáng từng dấu hiệu theo Unicode, tải TXT và xóa. Route Handler cùng origin. Mã phiên chỉ nằm trong bộ nhớ. Không thay schema, API hay quy tắc đánh giá.
+- npm ci, ESLint, TypeScript, build production và 7/7 test Node đạt. Ruff, pytest trên PostgreSQL tạm và smoke HTTP trước/sau migration đạt. Docker Compose build và 4/4 kiểm tra HTTP đạt, gồm SSR, CSS và luồng API trực tiếp.
+- Đã thêm hai kịch bản Edge bằng playwright-core. Hệ thống duyệt quyền tự động hết hạn mức nên chưa chạy Edge. Cần build lại Compose để nhận chỉnh sửa khởi tạo giao diện tối theo hệ điều hành rồi chạy `npm.cmd --prefix apps/web run test:browser`. Kiểm tra trực quan, bàn phím, tải và xóa qua web còn chờ. Chưa thử điện thoại thật. Chờ chủ repo duyệt trước mốc 2.9.
 
 ## Milestone 2.7 · 27/12/2026
 
