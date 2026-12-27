@@ -1,0 +1,103 @@
+name: deepguard-ai
+
+x-backend: &backend
+  build: ./apps/api
+  environment:
+    DATABASE_URL: postgresql+psycopg://deepguard@db:5432/deepguard
+  volumes:
+    - credentials:/credentials:ro
+  entrypoint:
+    - sh
+    - -ec
+    - |
+      PGPASSWORD=$$(cat /credentials/password)
+      export PGPASSWORD
+      exec "$$@"
+    - --
+  security_opt: [no-new-privileges:true]
+  networks: [data]
+
+services:
+  db:
+    image: postgres:17-bookworm
+    entrypoint:
+      - bash
+      - -ec
+      - |
+        chown postgres:postgres /credentials
+        export POSTGRES_PASSWORD=$$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+        exec docker-entrypoint.sh postgres
+    configs:
+      - source: init_database
+        target: /docker-entrypoint-initdb.d/01-deepguard.sh
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - credentials:/credentials
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "deepguard", "-d", "deepguard"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  migrate:
+    <<: *backend
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["alembic", "upgrade", "head"]
+
+  api:
+    <<: *backend
+    command: ["uvicorn", "deepguard.main:app", "--host", "0.0.0.0", "--no-access-log"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [data, frontend]
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  web:
+    build: ./apps/web
+    environment:
+      API_ORIGIN: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [frontend]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 15s
+      timeout: 8s
+      retries: 5
+
+configs:
+  init_database:
+    content: |
+      #!/bin/bash
+      set -eu
+      password=$$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+      printf '%s' "$$password" > /credentials/password
+      chmod 444 /credentials/password
+      psql -v ON_ERROR_STOP=1 -U postgres <<SQL
+      CREATE ROLE deepguard LOGIN PASSWORD '$$password';
+      CREATE DATABASE deepguard OWNER deepguard;
+      SQL
+      unset password
+
+networks:
+  frontend:
+  data:
+    internal: true
+
+volumes:
+  pgdata:
+  credentials:
