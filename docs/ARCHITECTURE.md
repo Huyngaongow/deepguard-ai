@@ -112,6 +112,16 @@ Chính sách risk-experiment-v1 trong deepguard/risk.py chọn trọng số cao 
 
 Lưu assessment cùng result JSONB theo TTL cũ, không thay schema. GET /result loại khóa assessment trong truy vấn. GET /assessment chỉ lấy version, state và evidence_groups từ DB sau kiểm tra quyền và TTL. Kiểu trả về buộc score và level là null. Bản cũ thiếu assessment vẫn đọc được và không tự động tính lại. Dữ liệu thử nghiệm nội bộ vẫn có thể đọc bởi người quản trị PostgreSQL.
 
+## 2.7 · Response Agent
+
+API tạo báo cáo khi đọc, sau khi worker lưu kết quả. Cách này dùng cùng TTL và điều kiện quyền sở hữu, không tạo bảng hay tệp trên server. Truy vấn chỉ lấy trạng thái, độ dài nội dung, các tín hiệu và ba trường đánh giá công khai. Không chuyển văn bản hoặc URL đầu vào sang Response Agent. API trả 404 sau khi xóa, hết hạn hoặc dùng sai phiên.
+
+response-vi-v1 là hàm xác định, dùng danh mục giải thích theo 12 mã và ưu tiên hành động theo tình huống. Chỉ chấp nhận cặp nguồn và mã đã biết. Kiểm tra giới hạn vị trí, nhóm bằng chứng, số liên kết, độ bao phủ và trạng thái đánh giá trước khi dựng báo cáo. Không dùng nguyên văn trường reason từ DB. Không tái chạy kiểm chứng nội dung ở bước đọc. Tính đúng của vị trí phụ thuộc vào kết quả đã kiểm tra của worker và tính toàn vẹn của DB.
+
+Biểu diễn JSON và TXT cùng lấy từ một mô hình Report. Bản tải là text/plain UTF-8 có tên tệp cố định. Nếu không đủ dữ liệu để tạo báo cáo, trả trạng thái JSON với report null và không đặt Content-Disposition. Không hiển thị mức hay điểm chưa hiệu chỉnh. Các giới hạn, nguồn quy tắc và vị trí giúp người dùng kiểm tra căn cứ của từng cảnh báo.
+
+Nguồn tham khảo để soạn hướng dẫn an toàn ngày 27/12/2026 gồm [nguyên tắc giao dịch của Vietcombank](https://www.vietcombank.com.vn/vi-VN/KHCN/Danh-sach-nguyen-tac-GDAT), [cảnh báo về đầu tư giả mạo](https://vietcombank.com.vn/vi-VN/Trang-thong-tin-dien-tu/Articles/2026/08/25/MKTTT_Website_Canh-bao-gia-mao-Vietcombank_thang8) và [hướng dẫn nhận biết lừa đảo làm nhiệm vụ của FTC](https://consumer.ftc.gov/consumer-alerts/2025/08/how-spot-avoid-task-scams). Agent không truy cập các trang này khi xử lý và không dùng các tài liệu này làm bằng chứng cho một vụ việc cụ thể.
+
 ## Luồng mục tiêu (§7–11, §14)
 
 ~~~mermaid

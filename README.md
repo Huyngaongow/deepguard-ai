@@ -4,7 +4,7 @@
 
 An agentic, multimodal AI system for online scam detection, deepfake analysis, and identity fraud risk assessment.
 
-**MVP 2.6** tự động phân tích văn bản và URL, đối chiếu bằng chứng và thử nghiệm chỉ số rủi ro trong worker. API cung cấp lịch sử trạng thái, tín hiệu và tình trạng đánh giá. Trang chủ chỉ hiển thị trạng thái API và DB. Chưa công bố điểm hoặc báo cáo rủi ro.
+**MVP 2.7** tự động phân tích văn bản và URL rồi tạo báo cáo tiếng Việt qua API, có thể tải về dạng văn bản. Trang chủ hiện chỉ hiển thị trạng thái API và DB. Điểm và mức rủi ro vẫn đang thử nghiệm nội bộ.
 
 [Đặc tả](docs/PROJECT_SPEC.md) · [Kiến trúc và ERD](docs/ARCHITECTURE.md) · [Lộ trình](ROADMAP.md) · [Tiến độ](PROGRESS.md) · [Quy tắc](AGENTS.md)
 
@@ -34,6 +34,8 @@ Khi /ready trả 200, chạy `node --test scripts/check-analyses.mjs` từ thư 
 | GET /api/v1/analyses/{id}/events | 200 với danh sách sự kiện theo thứ tự, thời điểm, số lần chạy và mã lỗi nếu có |
 | GET /api/v1/analyses/{id}/result | 200 với status và result. Trước khi hoàn thành hoặc khi lỗi, result là null |
 | GET /api/v1/analyses/{id}/assessment | 200 với status và assessment. Dùng cùng Authorization và thời hạn với /result |
+| GET /api/v1/analyses/{id}/report | 200 JSON với status, message và report khi đã có kết quả được kiểm chứng |
+| GET /api/v1/analyses/{id}/report?download=true | Tải deepguard-report.txt khi có báo cáo, nếu chưa có thì trả JSON trạng thái |
 | GET /api/v1/analyses/{id}/text-signals | 200 với tín hiệu văn bản. URL, sai phiên hoặc hết hạn trả 404 |
 | GET /api/v1/analyses/{id}/url-signals | 200 với tín hiệu URL. Văn bản, sai phiên hoặc hết hạn trả 404 |
 | GET /api/v1/analyses/{id}/content-signals | 200 với kết quả tổng hợp cho văn bản hoặc URL đúng phiên, còn hạn |
@@ -49,6 +51,14 @@ Giới hạn 64 KiB mỗi JSON, tối đa 10.000 ký tự nội dung, URL HTTP(S
 2. Dùng GET trên Location mỗi 1–2 giây với cùng Authorization. Khi worker nhận việc, trạng thái chuyển sang running. Nếu công việc xong nhanh, dùng GET trên Location nối thêm `/events` để xem các bước đã xảy ra.
 3. Dừng hỏi khi completed hoặc failed. Đọc `/result` để lấy kết quả đã lưu. completed có thể đi kèm coverage partial hoặc insufficient_evidence. Khi failed, xem trường error trong sự kiện cuối. Không suy ra nội dung an toàn từ lỗi.
 4. DELETE xóa cả yêu cầu, lịch sử và kết quả. Nếu xóa trong lúc chạy, phép tính cục bộ đã bắt đầu có thể vẫn kết thúc nhưng không thể ghi lại dữ liệu. Khi hết hạn, các đường dẫn trên trả 404.
+
+### Đọc và tải báo cáo
+
+Sau khi worker hoàn tất, dùng GET với cùng Authorization trên đường dẫn Location nối thêm `/report`. Trong [Swagger UI](http://127.0.0.1:8000/docs), dùng Authorize với token của phiên, nhập ID yêu cầu và chọn download để tải. Dùng `node --test scripts/check-analyses.mjs` để thử cả hai định dạng với dữ liệu tổng hợp. Script tự xóa yêu cầu sau khi kiểm tra.
+
+Đọc summary, actions và limitations trước. Mỗi mục evidence có mã, nguồn quy tắc, giải thích và các vị trí trong nội dung gốc. JSON dùng [start, end) từ 0 theo điểm mã Unicode. Tệp UTF-8 dùng vị trí từ 1, tính cả hai đầu. Tệp không chứa nội dung gốc hay URL đã gửi. Bản tải trên máy vẫn tồn tại sau khi xóa yêu cầu hoặc hết hạn.
+
+Nếu đang chờ, đang chạy, đã hủy, thất bại hoặc thiếu kết quả đã kiểm chứng, report là null. Đọc message và kiểm tra status trước khi thử lại. Khi tải, kiểm tra Content-Type là text/plain trước khi lưu. Tình trạng partial vẫn có báo cáo với giới hạn cụ thể. Không có dấu hiệu phù hợp không đồng nghĩa với an toàn.
 
 ### Đọc trạng thái đánh giá
 

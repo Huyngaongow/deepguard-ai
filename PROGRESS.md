@@ -1,6 +1,12 @@
 # Tiến độ · 27/12/2026
 
-**MVP 2.6 đã triển khai local, chờ duyệt.** Repo sạch tại 6a99162 trước mốc này.
+**MVP 2.7 đã triển khai local, chờ duyệt.** Repo sạch tại c44d382 trước mốc này.
+
+## Milestone 2.7 · 27/12/2026
+
+- GET /api/v1/analyses/{id}/report tạo JSON hoặc bản TXT với download=true từ kết quả worker. Response Agent ghép lời giải thích cho 12 mã, vị trí, nguồn, hướng dẫn hành động và giới hạn bằng tiếng Việt. Không gửi dữ liệu ra ngoài hoặc lưu tệp trên server. Không thay DB hay dependency.
+- Ruff check và format đạt. Pytest 167/167 trên PostgreSQL tạm, gồm 23 bài riêng cho Response Agent. Smoke local qua trước và sau migration. Docker build đạt và 4/4 bài HTTP qua, gồm tải TXT, đọc JSON và thử lại sau xóa.
+- API chưa hiển thị điểm hay mức rủi ro. Chưa thử tải qua trình duyệt, chưa có giao diện nhập hoặc xem báo cáo. Báo cáo dùng quy tắc, chưa có LLM hay xác minh ngoài hệ thống. Mốc kế tiếp sau khi duyệt là 2.8 Analysis Center.
 
 ## Milestone 2.6 · 27/12/2026
 
