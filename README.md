@@ -4,7 +4,7 @@
 
 An agentic, multimodal AI system for online scam detection, deepfake analysis, and identity fraud risk assessment.
 
-**MVP 2.3** tìm dấu hiệu đáng ngờ trong văn bản tiếng Việt và URL bằng quy tắc cục bộ. Trang chủ chỉ hiển thị trạng thái hệ thống. Chưa chạy agent, chấm điểm hoặc tạo báo cáo.
+**MVP 2.4** có Content & Link Agent kết hợp quy tắc văn bản tiếng Việt và URL cục bộ. Trang chủ chỉ hiển thị trạng thái hệ thống. Chưa có chấm điểm hay báo cáo rủi ro.
 
 [Đặc tả](docs/PROJECT_SPEC.md) · [Kiến trúc và ERD](docs/ARCHITECTURE.md) · [Lộ trình](ROADMAP.md) · [Tiến độ](PROGRESS.md) · [Quy tắc](AGENTS.md)
 
@@ -33,11 +33,22 @@ Khi /ready trả 200, chạy `node --test scripts/check-analyses.mjs` từ thư 
 | GET /api/v1/analyses/{id} | 200 kèm biên nhận nếu đúng phiên và còn hạn |
 | GET /api/v1/analyses/{id}/text-signals | 200 với tín hiệu văn bản. URL, sai phiên hoặc hết hạn trả 404 |
 | GET /api/v1/analyses/{id}/url-signals | 200 với tín hiệu URL. Văn bản, sai phiên hoặc hết hạn trả 404 |
+| GET /api/v1/analyses/{id}/content-signals | 200 với kết quả tổng hợp cho văn bản hoặc URL đúng phiên, còn hạn |
 | DELETE /api/v1/analyses/{id} | 204 khi xóa thành công |
 
 Mỗi phiên dùng một mã bí mật ngẫu nhiên 32 byte do client tạo, mã hóa thành 64 ký tự hex thường và gửi trong `Authorization: Bearer <token>`. Giữ kín và dùng cùng token để đọc hoặc xóa. POST cần thêm `Idempotency-Key` dạng UUID v4 và `Content-Type: application/json`. Mẫu thân yêu cầu là `{"kind":"text","content":"Tin nhắn kiểm thử"}` hoặc `{"kind":"url","content":"https://example.invalid/"}`.
 
 Giới hạn 64 KiB mỗi JSON, tối đa 10.000 ký tự nội dung, URL HTTP(S) tối đa 2.083 ký tự và không có thông tin đăng nhập. Hệ thống không mở URL. Gửi lại cùng phiên, khóa và nội dung khi còn hạn trả về cùng ID. Đổi nội dung với khóa đó trả 409. Sai phiên, đã xóa và hết hạn đều trả 404 nếu token đúng định dạng. Lỗi trả code, message và request_id. Khi có 429, chờ theo Retry-After.
+
+### Phân tích tin nhắn kèm liên kết
+
+Gửi POST với `{"kind":"text","content":"Gửi OTP. http://example.invalid/ http://example.invalid/"}`. Nối `/content-signals` vào Location và gọi GET với cùng Authorization. Sau khi build Docker, dùng `node --test scripts/check-analyses.mjs` để kiểm tra cả hai loại đầu vào và xóa dữ liệu thử.
+
+Trong ví dụ trên, agent kiểm tra một URL duy nhất. Kết quả có nhóm credential_request và nhóm plain_http. Nhóm plain_http gồm hai vị trí trong spans. Mỗi nhóm trong findings có source, code, reason và các khoảng [start, end) theo điểm mã Unicode của đầu vào. Dùng `Array.from(content).slice(start, end).join("")` để lấy đoạn tương ứng. Không dùng số lần lặp làm điểm rủi ro.
+
+- links_checked đếm URL hợp lệ khác nhau đã kiểm tra. Agent chỉ trích xuất liên kết có tiền tố http:// hoặc https://. So sánh nguyên văn sau khi bỏ dấu câu cuối.
+- invalid_links đếm chuỗi không hợp lệ. skipped_links đếm chuỗi khác nhau vượt quá giới hạn 20 ứng viên đầu, tính cả ứng viên lỗi. Nếu một trong hai khác 0, coverage là partial. Các tín hiệu đã tìm thấy vẫn được trả về.
+- complete nghĩa là đã xử lý đủ ứng viên nhận diện được. insufficient_evidence nghĩa là chưa tìm thấy tín hiệu theo các quy tắc hiện có. Cả hai đều không bảo đảm an toàn.
 
 ### Kiểm tra URL cục bộ
 

@@ -1,6 +1,12 @@
 # Tiến độ · 27/12/2026
 
-**MVP 2.3 đã triển khai local, chờ duyệt.** Repo sạch tại 835a26a trước mốc này.
+**MVP 2.4 đã triển khai local, chờ duyệt.** Các thay đổi 2.3 đã được chủ dự án commit đến 5dced5d.
+
+## Milestone 2.4 · 27/12/2026
+
+- GET /api/v1/analyses/{id}/content-signals trả kết quả kết hợp của content-link-v1 cho văn bản và URL. Agent trích xuất HTTP(S), kiểm tra tối đa 20 chuỗi khác nhau, giữ vị trí gốc khi gom bằng chứng và báo partial khi bỏ sót do giới hạn hoặc lỗi URL. Giữ hợp đồng hai endpoint riêng, không đổi DB hay dependency.
+- 107/107 pytest trên PostgreSQL tạm, trong đó có 19 ca riêng cho agent. Ruff check và format đạt. Smoke local qua trước và sau migration. Docker build đạt, web/API/DB healthy, 4/4 test HTTP qua kể cả gửi lại, truy cập kết quả và xóa.
+- Chạy đồng bộ bằng quy tắc. Chưa hỗ trợ miền không có giao thức, phân loại ML, điểm rủi ro hoặc hiển thị trên web. Chưa đánh giá trên dữ liệu thực tế. Tiếp theo sau duyệt là 2.5 Orchestrator.
 
 ## Milestone 2.3 · 27/12/2026
 

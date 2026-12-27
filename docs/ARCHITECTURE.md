@@ -82,6 +82,16 @@ POST và GET dùng cùng hàm parse_url. [Pydantic HttpUrl](https://docs.pydanti
 
 Nguồn đối chiếu thủ công ngày 27/12/2026 cho url-rules-v1 gồm [Vietcombank](https://vietcombank.com.vn/), [BIDV](https://www.bidv.com.vn/), [Bitly](https://support.bitly.com/hc/en-us/articles/4408507361165-How-do-I-change-my-default-domain-for-creating-links) và [TinyURL](https://tinyurl.com/). Danh sách tĩnh chỉ dùng để so sánh chuỗi. Không cấp trạng thái an toàn cho miền trùng khớp. Chưa bao phủ mọi thương hiệu, miền rút gọn hay ký tự tương tự.
 
+## 2.4 · Content & Link Agent
+
+GET /api/v1/analyses/{id}/content-signals dùng chung truy vấn kiểm tra phiên, TTL và loại với hai endpoint riêng. Sau khi trả kết nối DB, hàm analyze_content chọn công cụ theo loại đầu vào. Chạy đồng bộ, tất định và không dùng LLM. Không cập nhật trạng thái hoặc lưu thêm kết quả. Orchestrator có thể gọi trực tiếp hàm này ở 2.5.
+
+1. URL đơn đi thẳng tới công cụ URL. Với văn bản, lấy vị trí các chuỗi HTTP(S), bỏ dấu câu cuối và ngoặc đóng thừa, giữ cặp ngoặc cân bằng. Che mỗi điểm mã của liên kết bằng một dấu chấm trước khi tìm tín hiệu văn bản. Cách này giữ chỉ số gốc và ngăn ghép hai nửa cụm từ qua URL.
+2. Giới hạn 20 ứng viên khác nhau theo thứ tự xuất hiện để khống chế số lần phân tích. Bộ nhớ đệm chỉ tồn tại trong một lần gọi, dùng nguyên chuỗi làm khóa để không gộp nhầm đường dẫn hay tham số khác nhau. Dữ liệu lỗi hoặc vượt ngân sách dẫn đến coverage partial. Các lỗi lập trình không được chuyển thành kết quả thiếu bằng chứng.
+3. Cộng vị trí bắt đầu URL vào khoảng bằng chứng cục bộ. Gom theo cặp nguồn và mã quy tắc, giữ nhiều khoảng. Endpoint văn bản riêng vẫn trả một lần khớp đầu cho mỗi nhóm. Endpoint tổng hợp trả mọi lần khớp văn bản hợp lệ và kết quả của bộ URL 2.3 cho từng lần xuất hiện. Không trả lại URL, token, OTP hoặc nội dung gốc.
+
+Giới hạn hiện tại gồm tên miền thiếu giao thức, URL bị ngắt dòng, dấu câu cuối vốn thuộc đường dẫn và biên dạng văn bản phức tạp. Không mở đích, không suy ra mức rủi ro từ số nhóm. Chưa có bộ điều phối, xác minh độc lập, mô hình phân loại hay đánh giá chất lượng trên dữ liệu đại diện.
+
 ## Luồng mục tiêu (§7–11, §14)
 
 ~~~mermaid
