@@ -1,0 +1,61 @@
+round	id	mode	scenario	sources	codes	states	notices	report_ms	lifecycle_ms	outcome
+1	o03	ocr	legitimate	OCR		insufficient_evidence	1	2099	2146	ok
+1	q02	qr	risk	QR		insufficient_evidence	1	1569	1590	ok
+1	q03	qr	legitimate	QR		insufficient_evidence	1	2082	2104	ok
+1	t02	text	risk	input		insufficient_evidence	0	1115	1153	ok
+1	t05	text	uncertain	input		insufficient_evidence	0	1560	1581	ok
+1	t04	text	legitimate	input		insufficient_evidence	0	1056	1075	ok
+1	q05	qr	uncertain				2	2091	2111	ok
+1	u02	url	risk	input		insufficient_evidence	0	1058	1079	ok
+1	t03	text	legitimate	input		insufficient_evidence	0	1563	1587	ok
+1	u01	url	risk	input	plain_http	awaiting_calibration	0	1056	1076	ok
+1	u05	url	uncertain	input	external_target	awaiting_calibration	0	1561	1587	ok
+1	o04	ocr	legitimate	OCR		insufficient_evidence	1	1576	1607	ok
+1	u04	url	legitimate	input	plain_http	awaiting_calibration	0	1573	1598	ok
+1	q01	qr	risk	QR	plain_http	awaiting_calibration	1	1563	1583	ok
+1	o05	ocr	uncertain				2	2082	2104	ok
+1	o01	ocr	risk	OCR	credential_request	awaiting_calibration	1	1560	1583	ok
+1	t01	text	risk	input	credential_request	awaiting_calibration	0	1043	1065	ok
+1	u03	url	legitimate	input		insufficient_evidence	0	1572	1598	ok
+1	o02	ocr	risk	OCR		insufficient_evidence	1	2079	2481	ok
+1	q04	qr	legitimate	QR		insufficient_evidence	1	1619	1639	ok
+2	q02	qr	risk	QR		insufficient_evidence	1	2067	2090	ok
+2	q05	qr	uncertain				2	1573	1594	ok
+2	u03	url	legitimate	input		insufficient_evidence	0	1568	1589	ok
+2	o04	ocr	legitimate	OCR		insufficient_evidence	1	1589	1623	ok
+2	u02	url	risk	input		insufficient_evidence	0	1056	1080	ok
+2	o01	ocr	risk	OCR	credential_request	awaiting_calibration	1	1565	1604	ok
+2	t04	text	legitimate	input		insufficient_evidence	0	1160	1183	ok
+2	q03	qr	legitimate	QR		insufficient_evidence	1	1571	1592	ok
+2	o02	ocr	risk	OCR		insufficient_evidence	1	2087	2109	ok
+2	u01	url	risk	input	plain_http	awaiting_calibration	0	1582	1607	ok
+2	u04	url	legitimate	input	plain_http	awaiting_calibration	0	1070	1097	ok
+2	o05	ocr	uncertain				2	2073	2095	ok
+2	q01	qr	risk	QR	plain_http	awaiting_calibration	1	1562	1584	ok
+2	t01	text	risk	input	credential_request	awaiting_calibration	0	1568	1592	ok
+2	t03	text	legitimate	input		insufficient_evidence	0	1063	1085	ok
+2	t05	text	uncertain	input		insufficient_evidence	0	1565	1586	ok
+2	u05	url	uncertain	input	external_target	awaiting_calibration	0	1058	1087	ok
+2	q04	qr	legitimate	QR		insufficient_evidence	1	2075	2098	ok
+2	t02	text	risk	input		insufficient_evidence	0	1045	1065	ok
+2	o03	ocr	legitimate	OCR		insufficient_evidence	1	1568	1591	ok
+3	q01	qr	risk	QR	plain_http	awaiting_calibration	1	1569	1596	ok
+3	o02	ocr	risk	OCR		insufficient_evidence	1	1565	1585	ok
+3	o05	ocr	uncertain				2	2104	2124	ok
+3	q02	qr	risk	QR		insufficient_evidence	1	1585	1605	ok
+3	q03	qr	legitimate	QR		insufficient_evidence	1	2086	2120	ok
+3	t02	text	risk	input		insufficient_evidence	0	1042	1063	ok
+3	o01	ocr	risk	OCR	credential_request	awaiting_calibration	1	1572	1596	ok
+3	q04	qr	legitimate	QR		insufficient_evidence	1	2144	2170	ok
+3	u01	url	risk	input	plain_http	awaiting_calibration	0	1050	1071	ok
+3	t03	text	legitimate	input		insufficient_evidence	0	1578	1598	ok
+3	q05	qr	uncertain				2	1577	1599	ok
+3	o03	ocr	legitimate	OCR		insufficient_evidence	1	1657	1677	ok
+3	u04	url	legitimate	input	plain_http	awaiting_calibration	0	1063	1088	ok
+3	u02	url	risk	input		insufficient_evidence	0	1567	1592	ok
+3	t04	text	legitimate	input		insufficient_evidence	0	1094	1114	ok
+3	t01	text	risk	input	credential_request	awaiting_calibration	0	1584	1608	ok
+3	u05	url	uncertain	input	external_target	awaiting_calibration	0	1569	1592	ok
+3	u03	url	legitimate	input		insufficient_evidence	0	1045	1067	ok
+3	o04	ocr	legitimate	OCR		insufficient_evidence	1	2137	2161	ok
+3	t05	text	uncertain	input		insufficient_evidence	0	1046	1064	ok

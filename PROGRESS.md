@@ -1,6 +1,12 @@
 # Tiến độ · 27/12/2026
 
-**Mốc 2.9 đã triển khai trên nền 100389c.** Trung tâm phân tích đã nhận được ảnh chứa cả chữ tiếng Việt và QR. Bước tiếp theo sau nghiệm thu là 2.10, đánh giá toàn tuyến trên dữ liệu được phép sử dụng.
+**Mốc 2.10 đã hoàn tất phép đo toàn tuyến trên dữ liệu tổng hợp.** Đánh giá chất lượng thực địa và hiệu chỉnh điểm vẫn cần bộ mẫu tiếng Việt có nhãn độc lập.
+
+## Milestone 2.10 · 27/12/2026
+
+- [Báo cáo nghiệm thu](docs/evaluation/README.md) và bảng số liệu thô ghi lại 20 ca, ba vòng, bốn kiểu đầu vào. 60/60 lượt hoàn thành qua cổng web production, tải TXT và xác nhận báo cáo trả 404 sau xóa.
+- P95 từ gửi tới nhận JSON là 2099 ms. Trong 8 ca được viết theo kịch bản rủi ro, 4 ca có dấu hiệu. Trong 8 ca hợp pháp, 1 ca có cảnh báo HTTP. Bốn ca chưa rõ được thống kê riêng. Ảnh mờ và tình huống thẻ cào vẫn bỏ sót.
+- Chạy pytest với PostgreSQL tạm đạt 183/183, HTTP smoke trước/sau migration đạt, 8/8 kiểm thử web đạt. Trên Compose, 4/4 kiểm tra HTTP và 4/4 ca Playwright Chromium đạt. Lint, định dạng Python và TypeScript đạt. Chạy lại bộ đo bằng các lệnh trong báo cáo.
 
 ## Milestone 2.9 · 27/12/2026
 

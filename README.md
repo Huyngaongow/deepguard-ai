@@ -6,6 +6,8 @@ An agentic, multimodal AI system for online scam detection, deepfake analysis, a
 
 **MVP 2.9** cho phép kiểm tra văn bản, URL và ảnh chụp chứa chữ hoặc mã QR trên web, xem tiến độ, bằng chứng, khuyến nghị và tải báo cáo tiếng Việt. Phân tích sử dụng quy tắc cục bộ. Điểm và mức rủi ro vẫn đang thử nghiệm nội bộ.
 
+[Đánh giá toàn tuyến 2.10](docs/evaluation/README.md) gồm 20 tình huống tổng hợp qua web, API và worker, số đo độ trễ và các ca bị bỏ sót.
+
 ### Thử Trung tâm phân tích sau khi khởi động Docker
 
 1. Mở [trang chủ](http://127.0.0.1:3000), chọn Văn bản và nhập `🔎 Hãy gửi mã OTP cho tôi.` hoặc chọn URL và nhập `https://example.invalid/`. Chỉ dùng dữ liệu tổng hợp.

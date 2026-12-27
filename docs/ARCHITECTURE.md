@@ -198,4 +198,4 @@ Trên Linux/Python 3.12, từ apps/api chạy `.venv/bin/python -m benchmarks.ev
 | QR / chữ Việt kèm QR | 0,66 / 0,55 s | 41,3 / 41,4 MiB | Đọc được URL thử nghiệm, ảnh kết hợp tách được hai nguồn |
 | 2000×2000 · chữ và QR | 1,65 s | 74,1 MiB | Đúng hai nguồn ở biên 4 triệu điểm ảnh |
 
-Tất cả ảnh lấy từ cùng một mẫu tự dựng, URL dùng miền .invalid. Các số đo trên hỗ trợ chọn ngân sách ban đầu. Mốc 2.10 cần tập kiểm tra độc lập, ảnh chụp đa dạng hơn và đo lặp để đánh giá độ trễ, tỷ lệ đọc và lỗi thực tế.
+Tất cả ảnh lấy từ cùng một mẫu tự dựng, URL dùng miền .invalid. Các số đo trên hỗ trợ chọn ngân sách ban đầu. Mốc [2.10](evaluation/README.md) đã đo lặp qua cổng web production với bộ mẫu tổng hợp, gồm ảnh mờ, nền tối, JPEG và QR bị che. Đánh giá thực địa vẫn cần ảnh độc lập, có quyền sử dụng và nhãn được kiểm tra.
