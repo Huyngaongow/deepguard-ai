@@ -18,7 +18,7 @@ for (const mobile of [false, true]) {
           : { width: 1366, height: 900 },
         isMobile: mobile,
         hasTouch: mobile,
-        colorScheme: "light",
+        colorScheme: mobile ? "dark" : "light",
       });
       page.setDefaultTimeout(15000);
       const errors = [];
@@ -38,8 +38,18 @@ for (const mobile of [false, true]) {
           ),
         );
       await fits();
+      const theme = button("Chế độ tối");
+      const background = () =>
+        page
+          .locator("body")
+          .evaluate((el) => getComputedStyle(el).backgroundColor);
+      assert.equal(await theme.getAttribute("aria-pressed"), String(mobile));
+      const initial = await background();
+      await theme.click();
+      assert.notEqual(await background(), initial);
+      await theme.click();
+      assert.equal(await background(), initial);
       if (mobile) {
-        await button("Chế độ tối").tap();
         assert.equal(
           await page.locator("html").getAttribute("data-theme"),
           "dark",
@@ -47,7 +57,9 @@ for (const mobile of [false, true]) {
         await button("URL").tap();
         await page.locator("textarea").fill("invalid");
         await button("Phân tích ngay").tap();
-        await page.getByRole("alert").waitFor();
+        const warning = page.getByRole("main").getByRole("alert");
+        await warning.waitFor();
+        assert.match(await warning.innerText(), /https:\/\//);
       }
       if (process.env.UI_CAPTURE)
         await page.screenshot({
@@ -80,6 +92,16 @@ for (const mobile of [false, true]) {
           .getByRole("heading", { name: "Báo cáo phân tích" })
           .waitFor();
         await fits();
+        assert.deepEqual(await page.locator(".steps li").allTextContents(), [
+          "Đang chờ xử lý",
+          "Đang phân tích",
+          "Đã phân tích",
+        ]);
+        if (process.env.UI_CAPTURE)
+          await page.screenshot({
+            path: ".next/report-" + (mobile ? "mobile" : "desktop") + ".png",
+            fullPage: true,
+          });
         if (!mobile) {
           assert.ok(
             (await page.locator("mark").allTextContents()).includes(
