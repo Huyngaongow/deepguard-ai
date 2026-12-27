@@ -32,12 +32,27 @@ class Submission(BaseModel):
         return self
 
 
+Status = Literal["queued", "running", "completed", "failed", "cancelled"]
+
+
 class Receipt(BaseModel):
     id: UUID
     kind: Literal["text", "url"]
-    status: Literal["queued", "running", "completed", "failed", "cancelled"]
+    status: Status
     created_at: datetime
     expires_at: datetime
+
+
+class WorkflowEvent(BaseModel):
+    at: datetime
+    status: Status
+    attempt: int
+    error: Literal["lease_expired", "timeout", "agent_error"] | None = None
+
+
+class WorkflowResult(BaseModel):
+    status: Status
+    result: ContentSignals | None
 
 
 class Error(BaseModel):
@@ -90,7 +105,8 @@ def submit(
             VALUES (:owner,:key,:kind,:content,now()+interval '15 minutes')
             ON CONFLICT (owner_hash,retry_key) DO UPDATE
             SET kind=excluded.kind, content=excluded.content, id=gen_random_uuid(),
-                created_at=now(), expires_at=excluded.expires_at, status='queued'
+                created_at=now(), expires_at=excluded.expires_at, status='queued',
+                attempt=0, available_at=now(), events='[]'::jsonb, result=NULL
             WHERE analysis_requests.expires_at <= now()
             RETURNING {FIELDS}
         """),
@@ -133,6 +149,38 @@ def read(request_id: UUID, db: Database, identity: Owner) -> Receipt:
     if row is None:
         raise HTTPException(404)
     return Receipt.model_validate(row)
+
+
+@router.get("/{request_id}/events")
+def events(request_id: UUID, db: Database, identity: Owner) -> list[WorkflowEvent]:
+    with db.connect() as conn:
+        row = conn.execute(
+            text(f"SELECT created_at, events FROM analysis_requests WHERE {OWNED}"),
+            {"id": request_id, "owner": identity},
+        ).one_or_none()
+    if row is None:
+        raise HTTPException(404)
+    return [
+        WorkflowEvent(at=row.created_at, status="queued", attempt=0),
+        *(WorkflowEvent.model_validate(event) for event in row.events),
+    ]
+
+
+@router.get("/{request_id}/result")
+def workflow_result(request_id: UUID, db: Database, identity: Owner) -> WorkflowResult:
+    """Return only the persisted worker output, never re-run the agent."""
+    with db.connect() as conn:
+        row = (
+            conn.execute(
+                text(f"SELECT status, result FROM analysis_requests WHERE {OWNED}"),
+                {"id": request_id, "owner": identity},
+            )
+            .mappings()
+            .first()
+        )
+    if row is None:
+        raise HTTPException(404)
+    return WorkflowResult.model_validate(row)
 
 
 def owned_content(
