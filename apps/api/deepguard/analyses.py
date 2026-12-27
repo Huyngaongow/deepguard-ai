@@ -12,6 +12,8 @@ from pydantic import UUID4, BaseModel, ConfigDict, Field, HttpUrl, model_validat
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from .text_signals import TextSignals, analyze_text
+
 
 class Submission(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -135,6 +137,19 @@ def read(request_id: UUID, db: Database, identity: Owner) -> Receipt:
     if row is None:
         raise HTTPException(404)
     return Receipt.model_validate(row)
+
+
+@router.get("/{request_id}/text-signals")
+def text_signals(request_id: UUID, db: Database, identity: Owner) -> TextSignals:
+    """Inspect a live text request without persisting findings or changing the job status."""
+    with db.connect() as conn:
+        content = conn.scalar(
+            text(f"SELECT content FROM analysis_requests WHERE {OWNED} AND kind='text'"),
+            {"id": request_id, "owner": identity},
+        )
+    if content is None:
+        raise HTTPException(404)
+    return analyze_text(content)
 
 
 @router.delete("/{request_id}", status_code=204)
