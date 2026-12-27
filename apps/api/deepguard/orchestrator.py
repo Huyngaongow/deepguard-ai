@@ -13,6 +13,7 @@ from sqlalchemy import Engine, text
 from .content_agent import ContentSignals
 from .evidence import EvidenceMismatch
 from .risk import VerifiedResult, assess
+from .screenshots import ImageReport
 
 MAX_ATTEMPTS = 3
 TIMEOUT_SECONDS = 10
@@ -22,9 +23,10 @@ LEASE_SECONDS = 30
 @dataclass(frozen=True)
 class Job:
     id: UUID
-    kind: Literal["text", "url"]
+    kind: Literal["text", "url", "image"]
     attempt: int
     content: str = field(repr=False)
+    image: bytes | None = field(default=None, repr=False)
 
 
 def claim(engine: Engine) -> Job | None:
@@ -32,9 +34,9 @@ def claim(engine: Engine) -> Job | None:
     with engine.begin() as conn:
         row = conn.execute(
             text("""
-            SELECT id,kind,content,status,attempt FROM analysis_requests
+            SELECT id,kind,content,image_bytes,status,attempt FROM analysis_requests
             WHERE status IN ('queued','running') AND owner_hash IS NOT NULL
-              AND kind IN ('text','url') AND expires_at > now() AND available_at <= now()
+              AND kind IN ('text','url','image') AND expires_at > now() AND available_at <= now()
             ORDER BY available_at,created_at,id FOR UPDATE SKIP LOCKED LIMIT 1
         """)
         ).one_or_none()
@@ -43,7 +45,7 @@ def claim(engine: Engine) -> Job | None:
         if row.attempt >= MAX_ATTEMPTS:
             conn.execute(
                 text("""
-                UPDATE analysis_requests SET status='failed',
+                UPDATE analysis_requests SET status='failed',image_bytes=NULL,
                   events=events || jsonb_build_object('status','failed','attempt',attempt,
                     'at',now(),'error','lease_expired')
                 WHERE id=:id
@@ -61,14 +63,14 @@ def claim(engine: Engine) -> Job | None:
         """),
             {"id": row.id, "lease": LEASE_SECONDS},
         )
-        return Job(row.id, row.kind, row.attempt + 1, row.content)
+        return Job(row.id, row.kind, row.attempt + 1, row.content, row.image_bytes)
 
 
 def finish(
     engine: Engine,
     job: Job,
     *,
-    result: VerifiedResult | None = None,
+    result: VerifiedResult | ImageReport | None = None,
     error: Literal["timeout", "agent_error", "evidence_mismatch"] | None = None,
 ) -> bool:
     """A deleted, expired or superseded attempt cannot publish anything."""
@@ -80,6 +82,7 @@ def finish(
         changed = conn.execute(
             text("""
             UPDATE analysis_requests SET status=CAST(:status AS text),
+                image_bytes=CASE WHEN CAST(:status AS text)='queued' THEN image_bytes END,
                 result=CAST(:result AS jsonb), available_at=now()+make_interval(secs=>:delay),
                 events=events || jsonb_build_object('status',CAST(:status AS text),
                   'attempt',attempt,'at',now(),'error',CAST(:error AS text))
@@ -98,11 +101,27 @@ def finish(
         return changed.rowcount == 1
 
 
-def run_agent(job: Job) -> VerifiedResult:
+def run_agent(job: Job) -> VerifiedResult | ImageReport:
     """Run only the fixed local tool, passing the private payload via stdin."""
     env = {
-        key: os.environ[key] for key in ("SYSTEMROOT", "PATH", "TEMP", "TMP") if key in os.environ
+        key: os.environ[key]
+        for key in ("SYSTEMROOT", "PATH", "TEMP", "TMP", "TESSDATA_PREFIX")
+        if key in os.environ
     }
+    if job.kind == "image":
+        proc = subprocess.run(
+            [sys.executable, "-m", "deepguard.agent_task", "image"],
+            input=job.image,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            env=env,
+            timeout=20,
+            check=False,
+        )
+        if proc.returncode == 124:
+            raise subprocess.TimeoutExpired(proc.args, 12)
+        proc.check_returncode()
+        return ImageReport.model_validate_json(proc.stdout, strict=True)
     proc = subprocess.run(
         [sys.executable, "-m", "deepguard.agent_task"],
         input=json.dumps({"kind": job.kind, "content": job.content}).encode(),

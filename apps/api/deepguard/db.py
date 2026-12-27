@@ -33,10 +33,10 @@ def ready(engine: Engine | None) -> bool:
             connection.execute(
                 text(
                     "SELECT id, status, owner_hash, retry_key, content, attempt, "
-                    "available_at, events, result "
+                    "available_at, events, result, image_bytes "
                     "FROM analysis_requests LIMIT 0"
                 )
             )
-            return revision == "0003"
+            return revision == "0004"
     except SQLAlchemyError:
         return False

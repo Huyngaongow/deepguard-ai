@@ -4,7 +4,7 @@
 
 An agentic, multimodal AI system for online scam detection, deepfake analysis, and identity fraud risk assessment.
 
-**MVP 2.8** cho phép kiểm tra văn bản và URL trên web, xem tiến độ, bằng chứng, khuyến nghị và tải báo cáo tiếng Việt. Phân tích sử dụng quy tắc cục bộ. Điểm và mức rủi ro vẫn đang thử nghiệm nội bộ.
+**MVP 2.9** cho phép kiểm tra văn bản, URL và ảnh chụp chứa chữ hoặc mã QR trên web, xem tiến độ, bằng chứng, khuyến nghị và tải báo cáo tiếng Việt. Phân tích sử dụng quy tắc cục bộ. Điểm và mức rủi ro vẫn đang thử nghiệm nội bộ.
 
 ### Thử Trung tâm phân tích sau khi khởi động Docker
 
@@ -12,7 +12,7 @@ An agentic, multimodal AI system for online scam detection, deepfake analysis, a
 2. Chọn **Phân tích ngay**. Xem các sự kiện xử lý, chọn từng dấu hiệu để đối chiếu vị trí trong bản gốc. Đọc giới hạn kể cả khi không phát hiện dấu hiệu.
 3. Chọn **Tải báo cáo TXT** nếu cần, rồi **Xóa dữ liệu** để xóa yêu cầu trên máy chủ. Tệp đã tải vẫn ở máy bạn. **Lượt mới** hoặc tải lại trang sẽ bỏ mã phiên, mất khả năng xóa thủ công. Phiên hết hạn sau 15 phút và tác vụ nền dọn dữ liệu hết hạn.
 
-Để kiểm thử trình duyệt với Docker đang chạy và Microsoft Edge đã cài, từ gốc repo chạy `npm.cmd --prefix apps/web ci` rồi `npm.cmd --prefix apps/web run test:browser`. Hai kịch bản dùng Edge headless ở 1366×900 và mô phỏng cảm ứng 360×800, gửi dữ liệu tổng hợp tới web local.
+Để kiểm thử trình duyệt với Docker đang chạy và Microsoft Edge đã cài, từ gốc repo chạy `npm.cmd --prefix apps/web ci` rồi `npm.cmd --prefix apps/web run test:browser`. Bốn kịch bản kiểm tra văn bản, URL, chọn tệp và kéo thả ảnh. Có thể đặt `DEEPGUARD_BROWSER_EXECUTABLE` thành đường dẫn Chromium cục bộ. Trình duyệt chạy headless ở 1366×900 và mô phỏng cảm ứng 360×800, gửi dữ liệu tổng hợp tới web local.
 
 [Đặc tả](docs/PROJECT_SPEC.md) · [Kiến trúc và ERD](docs/ARCHITECTURE.md) · [Lộ trình](ROADMAP.md) · [Tiến độ](PROGRESS.md) · [Quy tắc](AGENTS.md)
 
@@ -27,7 +27,7 @@ docker compose ps -a
 
 Mở [DeepGuard AI](http://127.0.0.1:3000) và [kiểm tra DB](http://127.0.0.1:8000/ready). Web, API và DB cần báo healthy. Tác vụ migrate chạy Alembic một lần và thoát với mã 0. Nếu đã có server chạy trực tiếp trên cổng 3000 hoặc 8000, dừng server đó trước. Lần build đầu cần Internet để tải image và thư viện. Không cần cài PostgreSQL hay tạo .env trên host.
 
-Worker cần có trạng thái Up. Nếu có Node 24 trên máy, chạy `node --test scripts/check-compose.mjs scripts/check-analyses.mjs` để kiểm tra web và luồng xử lý nền. Nếu khởi động lỗi, xem `docker compose logs --tail 50 db migrate worker api web`. Endpoint /ready chỉ xác nhận DB và schema API. Nếu yêu cầu nằm ở queued, kiểm tra worker và đảm bảo migration 0003 đã chạy.
+Worker cần có trạng thái Up. Nếu có Node 24 trên máy, chạy `node --test scripts/check-compose.mjs scripts/check-analyses.mjs` để kiểm tra web và luồng xử lý nền. Nếu khởi động lỗi, xem `docker compose logs --tail 50 db migrate worker api web`. Endpoint /ready chỉ xác nhận DB và schema API. Nếu yêu cầu nằm ở queued, kiểm tra worker và đảm bảo migration 0004 đã chạy.
 
 Để dừng và giữ dữ liệu, dùng `docker compose down`. Chạy lại lệnh up ở trên để khởi động. Hai volume pgdata và credentials lưu cụm PostgreSQL và mật khẩu ứng dụng tự sinh. Giữ chúng cùng nhau. Không dùng tùy chọn -v khi cần giữ dữ liệu. Người có quyền quản lý Docker trên máy có thể đọc volume. Cấu hình này chỉ dành cho phát triển local.
 
@@ -38,6 +38,7 @@ Khi /ready trả 200, chạy `node --test scripts/check-analyses.mjs` từ thư 
 | Phương thức và đường dẫn | Kết quả |
 |---|---|
 | POST /api/v1/analyses | 202, Location và biên nhận gồm id, kind, status, created_at, expires_at |
+| POST /api/v1/analyses/image | Gửi trực tiếp byte ảnh với Content-Type image/png hoặc image/jpeg, trả 202 và Location |
 | GET /api/v1/analyses/{id} | 200 kèm biên nhận nếu đúng phiên và còn hạn |
 | GET /api/v1/analyses/{id}/events | 200 với danh sách sự kiện theo thứ tự, thời điểm, số lần chạy và mã lỗi nếu có |
 | GET /api/v1/analyses/{id}/result | 200 với status và result. Trước khi hoàn thành hoặc khi lỗi, result là null |
@@ -49,9 +50,17 @@ Khi /ready trả 200, chạy `node --test scripts/check-analyses.mjs` từ thư 
 | GET /api/v1/analyses/{id}/content-signals | 200 với kết quả tổng hợp cho văn bản hoặc URL đúng phiên, còn hạn |
 | DELETE /api/v1/analyses/{id} | 204 khi xóa thành công |
 
-Mỗi phiên dùng một mã bí mật ngẫu nhiên 32 byte do client tạo, mã hóa thành 64 ký tự hex thường và gửi trong `Authorization: Bearer <token>`. Giữ kín và dùng cùng token để đọc hoặc xóa. POST cần thêm `Idempotency-Key` dạng UUID v4 và `Content-Type: application/json`. Mẫu thân yêu cầu là `{"kind":"text","content":"Tin nhắn kiểm thử"}` hoặc `{"kind":"url","content":"https://example.invalid/"}`.
+Mỗi phiên dùng một mã bí mật ngẫu nhiên 32 byte do client tạo, mã hóa thành 64 ký tự hex thường và gửi trong `Authorization: Bearer <token>`. Giữ kín và dùng cùng token để đọc hoặc xóa. Cả hai đường POST cần `Idempotency-Key` dạng UUID v4. Với văn bản/URL, dùng `Content-Type: application/json`. Mẫu thân yêu cầu là `{"kind":"text","content":"Tin nhắn kiểm thử"}` hoặc `{"kind":"url","content":"https://example.invalid/"}`.
 
 Giới hạn 64 KiB mỗi JSON, tối đa 10.000 ký tự nội dung, URL HTTP(S) tối đa 2.083 ký tự và không có thông tin đăng nhập. Hệ thống không mở URL. Gửi lại cùng phiên, khóa và nội dung khi còn hạn trả về cùng ID. Đổi nội dung với khóa đó trả 409. Sai phiên, đã xóa và hết hạn đều trả 404 nếu token đúng định dạng. Lỗi trả code, message và request_id. Khi có 429, chờ theo Retry-After.
+
+### Thử ảnh chứa chữ Việt, Anh hoặc QR
+
+Trong Trung tâm phân tích, chọn **Ảnh**, kéo thả hoặc chọn [ảnh thử tổng hợp](apps/api/tests/fixtures/ocr-qr.png), rồi chọn **Phân tích ngay**. Báo cáo mẫu có dấu hiệu hỏi mã xác thực từ chữ trong ảnh và dấu hiệu HTTP từ mã QR. Mỗi nguồn có khuyến nghị và vị trí tính theo điểm mã Unicode trong chuỗi trích xuất. Phiên chỉ nhận lại thông tin bằng chứng. Nội dung QR và bản chép OCR chỉ tồn tại trong tiến trình xử lý.
+
+API nhận một ảnh PNG hoặc JPEG tĩnh, tối đa 4 MiB, 4 triệu điểm ảnh và 4096 px mỗi chiều. Gửi byte trực tiếp vào `/api/v1/analyses/image` với Authorization và Idempotency-Key như trên. Worker kiểm tra tối đa tám QR văn bản UTF-8 và 10.000 ký tự mỗi nguồn. Đọc `/events` và `/report` với cùng mã phiên. Báo cáo ảnh có `kind=image`, `sections` theo nguồn OCR/QR và `notices` giải thích phần bỏ sót. Ảnh trắng có thể hoàn tất với danh sách phần rỗng. Dùng `?download=true` để tải TXT hoặc DELETE trên Location để xóa. Đối với ảnh, `/assessment` trả assessment null. Tệp ảnh được gỡ khỏi bản ghi khi worker kết thúc thành công hoặc thất bại cuối cùng. TTL vẫn áp dụng cho yêu cầu đang chờ. Chỉ dùng dữ liệu thử vì PostgreSQL có WAL và backup.
+
+Docker đã bao gồm Tesseract 5 và dữ liệu vie/eng. Khi chạy trực tiếp, cài Tesseract vào PATH và kiểm tra `tesseract --list-langs` có cả hai ngôn ngữ. Trên Debian/Ubuntu dùng các gói `tesseract-ocr tesseract-ocr-vie tesseract-ocr-eng`. Trên Windows chọn dữ liệu Vietnamese và English khi cài. Nếu dữ liệu ngôn ngữ nằm ngoài đường dẫn mặc định, đặt `TESSDATA_PREFIX` trỏ đến thư mục chứa hai tệp traineddata trước khi khởi động worker hoặc chạy bộ test.
 
 ### Theo dõi xử lý nền
 

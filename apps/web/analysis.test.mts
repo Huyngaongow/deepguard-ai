@@ -141,3 +141,15 @@ test("reject unsupported routes and oversized requests before forwarding", async
     413,
   );
 });
+
+test("reject screenshot bytes beyond the image limit in the same-origin proxy", async () => {
+  const request = new Request("http://localhost/api/v1/analyses/image", {
+    method: "POST",
+    headers: { "Content-Type": "image/png" },
+    body: new Uint8Array(4 * 1024 * 1024 + 1),
+  });
+  const result = await POST(request, {
+    params: Promise.resolve({ segments: ["image"] }),
+  });
+  assert.equal(result.status, 413);
+});

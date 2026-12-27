@@ -1,6 +1,14 @@
 # Tiến độ · 27/12/2026
 
-**MVP 2.8 đã qua kiểm thử local, chờ duyệt.** Bổ sung nghiệm thu trình duyệt trên nền commit 514d73d.
+**Mốc 2.9 đã triển khai trên nền 100389c.** Trung tâm phân tích đã nhận được ảnh chứa cả chữ tiếng Việt và QR. Bước tiếp theo sau nghiệm thu là 2.10, đánh giá toàn tuyến trên dữ liệu được phép sử dụng.
+
+## Milestone 2.9 · 27/12/2026
+
+- Chọn hoặc kéo thả ảnh PNG/JPEG, theo dõi sự kiện worker, xem báo cáo OCR/QR theo từng nguồn, tải TXT và xóa. API và proxy giới hạn 4 MiB. API kiểm tra kiểu ảnh thực, dữ liệu giải mã, số khung và kích thước tối đa 4 triệu điểm ảnh, 4096 px mỗi cạnh.
+- Migration 0004 giữ ảnh và yêu cầu trong cùng bản ghi PostgreSQL. Worker xóa byte ảnh khi hoàn thành hoặc thất bại cuối cùng. Bản chép OCR và chuỗi trong mã QR chỉ được xử lý trong bộ nhớ. Phiên, TTL và khóa gửi lại dùng chung với văn bản/URL. Đã thử gửi lại sau khi gỡ byte ảnh, sai phiên, xóa hoặc hết hạn trong lúc xử lý và giữ bản ghi văn bản cũ khi nâng/hạ schema.
+- Tesseract 5 với vie/eng và ZXing-C++ chạy trên CPU. Bảy ảnh tự dựng dùng cho phép đo đầu tiên, gồm chữ Việt, chữ Anh, chữ nhỏ, ảnh mờ, QR, chữ kèm QR và trường hợp 4 triệu điểm ảnh. Ảnh mờ bỏ sót tín hiệu OTP. [Số đo và cách tái lập](docs/ARCHITECTURE.md#chọn-công-cụ-và-số-đo-ban-đầu).
+- Ruff, ESLint, TypeScript, web build và kiểm tra lockfile đạt. 180/180 pytest trên PostgreSQL tạm, 8/8 test Node và smoke HTTP trước/sau migration đạt. Docker Compose chạy DB, migrate, API, worker và web. Trong môi trường Cloud, Docker build cần bộ CA của proxy làm BuildKit secret tạm cho pip, uv và npm. Đã sửa quyền đọc mã và alembic.ini trong image cho UID 10001.
+- 4/4 kiểm tra HTTP và 4/4 E2E bằng Chromium với Playwright đạt trong lần nghiệm thu. Hai ca mới gửi ảnh bằng kéo thả trên desktop 1366×900 và chọn tệp ở kích thước 360×800 mô phỏng cảm ứng, đọc bằng chứng, tải TXT rồi kiểm tra báo cáo trả 404 sau khi xóa. Còn cần thử trên điện thoại thật và tập ảnh độc lập.
 
 ## Milestone 2.8 · 27/12/2026
 

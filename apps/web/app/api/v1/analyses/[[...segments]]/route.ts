@@ -9,9 +9,11 @@ async function handle(request: Request, context: Context) {
   const [key, part] = segments;
   const method = request.method;
   const query = new URL(request.url).search;
+  const imageUpload =
+    method === "POST" && segments.length === 1 && key === "image";
   const valid =
     method === "POST"
-      ? !segments.length
+      ? !segments.length || imageUpload
       : id.test(key ?? "") &&
         (segments.length === 1 ||
           (method === "GET" &&
@@ -33,7 +35,7 @@ async function handle(request: Request, context: Context) {
     if (method === "POST") {
       if (!request.body) return failure(422);
       const reader = request.body.getReader();
-      const buffer = new Uint8Array(65536);
+      const buffer = new Uint8Array(imageUpload ? 4 * 1024 * 1024 : 65536);
       let size = 0;
       while (true) {
         const { value, done } = await reader.read();

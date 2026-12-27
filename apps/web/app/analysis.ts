@@ -1,4 +1,5 @@
 export type Kind = "text" | "url";
+export const imageLimit = 4 * 1024 * 1024;
 export const limits = { text: 10000, url: 2083 };
 export function validate(kind: Kind, value: string) {
   if (
@@ -69,6 +70,34 @@ export function parseReport(value: unknown, length: number): Report {
     throw new Error();
   return data;
 }
+export type ImageReport = {
+  kind: "image";
+  sections: { source: "OCR" | "QR"; length: number; report: Report }[];
+  notices: string[];
+};
+export function parseImageReport(raw: unknown): ImageReport {
+  const value = raw as ImageReport;
+  if (
+    value?.kind !== "image" ||
+    !Array.isArray(value.sections) ||
+    value.sections.length > 9 ||
+    !Array.isArray(value.notices) ||
+    !value.notices.every((n) => typeof n === "string")
+  )
+    throw new Error();
+  for (const section of value.sections) {
+    if (
+      !section ||
+      !["OCR", "QR"].includes(section.source) ||
+      !Number.isInteger(section.length) ||
+      section.length < 1 ||
+      section.length > 10000
+    )
+      throw new Error();
+    parseReport(section.report, section.length);
+  }
+  return value;
+}
 export function highlight(content: string, spans: Span[]) {
   const chars = Array.from(content);
   const parts: { text: string; marked: boolean }[] = [];
@@ -123,7 +152,8 @@ export class RequestFailure extends Error {
       404: "Yêu cầu đã hết hạn hoặc đã bị xóa.",
       409: "Nội dung đã thay đổi. Hãy tạo lượt mới.",
       413: "Nội dung vượt quá giới hạn gửi.",
-      422: "Hãy kiểm tra lại văn bản hoặc địa chỉ URL.",
+      415: "Hãy chọn ảnh PNG hoặc JPEG.",
+      422: "Dữ liệu không hợp lệ. Hãy kiểm tra nội dung, định dạng và kích thước ảnh.",
       429: "Quá nhiều yêu cầu. Vui lòng chờ một phút rồi thử lại.",
     };
     super(errors[status] ?? "Chưa thể kết nối dịch vụ. Hãy thử lại.");
@@ -135,14 +165,18 @@ export async function send(
   path: string,
   signal: AbortSignal,
   method = "GET",
-  input?: { kind: Kind; content: string },
+  input?: { kind: Kind; content: string } | File,
 ) {
   const response = await fetch("/api/v1/analyses" + path, {
     method,
     headers: input
-      ? { ...session, "Content-Type": "application/json" }
+      ? {
+          ...session,
+          "Content-Type":
+            input instanceof File ? input.type : "application/json",
+        }
       : { Authorization: session.Authorization },
-    body: JSON.stringify(input),
+    body: input instanceof File ? input : JSON.stringify(input),
     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
     cache: "no-store",
     redirect: "error",

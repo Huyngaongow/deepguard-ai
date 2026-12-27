@@ -45,9 +45,24 @@ def test_migration(monkeypatch):
         assert client.get("/ready").status_code == 503
         command.upgrade(config, "0002")
         assert client.get("/ready").status_code == 503
+        command.upgrade(config, "0003")
+        assert client.get("/ready").status_code == 503
+        with engine.begin() as conn:
+            prior = conn.scalar(
+                text("""
+                INSERT INTO analysis_requests(kind,content,owner_hash,retry_key,expires_at)
+                VALUES ('text','giữ lại',:owner,gen_random_uuid(),now()+interval '15 minutes')
+                RETURNING id
+            """),
+                {"owner": bytes(32)},
+            )
         command.upgrade(config, "head")
         assert client.get("/ready").json() == {"status": "ready"}
         with engine.connect() as conn:
+            assert conn.execute(
+                text("SELECT content,image_bytes,status FROM analysis_requests WHERE id=:id"),
+                {"id": prior},
+            ).one() == ("giữ lại", None, "queued")
             assert (
                 conn.scalar(
                     text(
@@ -61,6 +76,14 @@ def test_migration(monkeypatch):
                 conn.execute(
                     text("insert into analysis_requests(kind,expires_at) values ('text',now())")
                 )
+        command.downgrade(config, "0003")
+        with engine.connect() as conn:
+            assert (
+                conn.scalar(
+                    text("SELECT content FROM analysis_requests WHERE id=:id"), {"id": prior}
+                )
+                == "giữ lại"
+            )
         command.downgrade(config, "0002")
         assert client.get("/ready").status_code == 503
         command.downgrade(config, "0001")

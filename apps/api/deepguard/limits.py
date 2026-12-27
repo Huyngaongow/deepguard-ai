@@ -5,6 +5,8 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from .screenshots import FORMATS, MAX_BYTES
+
 MESSAGES = {
     400: ("invalid_request", "Yêu cầu không hợp lệ."),
     401: ("unauthorized", "Cần mã phiên hợp lệ."),
@@ -12,7 +14,7 @@ MESSAGES = {
     405: ("method_not_allowed", "Phương thức không được hỗ trợ."),
     409: ("key_conflict", "Khóa gửi lại đã dùng cho nội dung khác."),
     413: ("too_large", "Dữ liệu vượt quá giới hạn."),
-    415: ("unsupported_media", "Chỉ hỗ trợ JSON."),
+    415: ("unsupported_media", "Định dạng dữ liệu không được hỗ trợ."),
     422: ("invalid_input", "Kiểm tra loại, nội dung và khóa gửi lại."),
     429: ("rate_limited", "Vui lòng thử lại sau."),
     503: ("unavailable", "Dịch vụ tạm thời chưa sẵn sàng."),
@@ -50,10 +52,10 @@ class IntakeLimits:
         hits.append(now)
         if not is_post:
             return await self.app(scope, receive, send)
-        if (
-            request.headers.get("content-type", "").split(";")[0].strip().lower()
-            != "application/json"
-        ):
+        is_image = scope["path"] == "/api/v1/analyses/image"
+        media = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        allowed = FORMATS if is_image else {"application/json"}
+        if media not in allowed:
             return await error(request, 415)(scope, receive, send)
         body = bytearray()
         while True:
@@ -61,7 +63,7 @@ class IntakeLimits:
             if message["type"] == "http.disconnect":
                 return
             chunk = message.get("body", b"")
-            if len(body) + len(chunk) > 65536:
+            if len(body) + len(chunk) > (MAX_BYTES if is_image else 65536):
                 return await error(request, 413)(scope, receive, send)
             body.extend(chunk)
             if not message.get("more_body", False):

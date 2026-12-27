@@ -6,8 +6,9 @@ from hashlib import sha256
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from PIL import Image
 from pydantic import UUID4, BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -15,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .content_agent import ContentSignals, analyze_content
 from .response_agent import ReportResponse, Status, render_text, respond
 from .risk import Assessment
+from .screenshots import ImageReport, render_image_text, validate_image
 from .text_signals import TextSignals, analyze_text
 from .url_signals import UrlSignals, analyze_url, parse_url
 
@@ -36,7 +38,7 @@ class Submission(BaseModel):
 
 class Receipt(BaseModel):
     id: UUID
-    kind: Literal["text", "url"]
+    kind: Literal["text", "url", "image"]
     status: Status
     created_at: datetime
     expires_at: datetime
@@ -51,7 +53,7 @@ class WorkflowEvent(BaseModel):
 
 class WorkflowResult(BaseModel):
     status: Status
-    result: ContentSignals | None
+    result: ContentSignals | ImageReport | None
 
 
 class WorkflowAssessment(BaseModel):
@@ -105,15 +107,58 @@ def submit(
     identity: Owner,
     idempotency_key: Annotated[UUID4, Header()],
 ) -> Receipt:
-    params = {"owner": identity, "key": idempotency_key, "content": body.content, "kind": body.kind}
+    return enqueue(body.kind, body.content, None, response, db, identity, idempotency_key)
+
+
+@router.post(
+    "/image",
+    status_code=202,
+    openapi_extra={
+        "requestBody": {
+            "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}}
+        }
+    },
+)
+def submit_image(
+    data: Annotated[bytes, Body(media_type="image/png")],
+    request: Request,
+    response: Response,
+    db: Database,
+    identity: Owner,
+    idempotency_key: Annotated[UUID4, Header()],
+) -> Receipt:
+    try:
+        validate_image(data, request.headers["content-type"].split(";")[0].strip().lower())
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise HTTPException(422) from None
+    return enqueue("image", sha256(data).hexdigest(), data, response, db, identity, idempotency_key)
+
+
+def enqueue(
+    kind: str,
+    content: str,
+    image: bytes | None,
+    response: Response,
+    db: Engine,
+    identity: bytes,
+    idempotency_key: UUID,
+) -> Receipt:
+    params = {
+        "owner": identity,
+        "key": idempotency_key,
+        "content": content,
+        "kind": kind,
+        "image": image,
+    }
     with db.begin() as conn:
         row = (
             conn.execute(
                 text(f"""
-            INSERT INTO analysis_requests(owner_hash,retry_key,kind,content,expires_at)
-            VALUES (:owner,:key,:kind,:content,now()+interval '15 minutes')
+            INSERT INTO analysis_requests(owner_hash,retry_key,kind,content,image_bytes,expires_at)
+            VALUES (:owner,:key,:kind,:content,:image,now()+interval '15 minutes')
             ON CONFLICT (owner_hash,retry_key) DO UPDATE
-            SET kind=excluded.kind, content=excluded.content, id=gen_random_uuid(),
+            SET kind=excluded.kind, content=excluded.content, image_bytes=excluded.image_bytes,
+                id=gen_random_uuid(),
                 created_at=now(), expires_at=excluded.expires_at, status='queued',
                 attempt=0, available_at=now(), events='[]'::jsonb, result=NULL
             WHERE analysis_requests.expires_at <= now()
@@ -216,19 +261,25 @@ def assessment(request_id: UUID, db: Database, identity: Owner) -> WorkflowAsses
     return WorkflowAssessment(status=row.status, assessment=public)
 
 
+class ImageReportResponse(BaseModel):
+    status: Status
+    message: str
+    report: ImageReport
+
+
 @router.get(
     "/{request_id}/report",
-    response_model=ReportResponse,
+    response_model=ReportResponse | ImageReportResponse,
     responses={200: {"content": {"text/plain": {"schema": {"type": "string"}}}}},
 )
 def report(
     request_id: UUID, db: Database, identity: Owner, download: bool = False
-) -> ReportResponse | Response:
+) -> ReportResponse | ImageReportResponse | Response:
     """Build a Vietnamese report from the stored public evidence. Download when ready."""
     with db.connect() as conn:
         row = conn.execute(
             text(f"""
-                SELECT status, char_length(content) AS size, result - 'assessment' AS signals,
+                SELECT kind, status, char_length(content) AS size, result - 'assessment' AS signals,
                        {PUBLIC_ASSESSMENT}
                 FROM analysis_requests WHERE {OWNED}
             """),
@@ -237,6 +288,15 @@ def report(
     if row is None:
         raise HTTPException(404)
     try:
+        if row.kind == "image" and row.status == "completed":
+            image = ImageReport.model_validate(row.signals, strict=True)
+            if download:
+                return Response(
+                    render_image_text(image),
+                    media_type="text/plain",
+                    headers={"Content-Disposition": 'attachment; filename="deepguard-report.txt"'},
+                )
+            return ImageReportResponse(status=row.status, message="Đã phân tích ảnh.", report=image)
         signals = None
         public = None
         if row.status == "completed" and row.version is not None and row.signals is not None:

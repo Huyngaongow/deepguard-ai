@@ -422,3 +422,13 @@ mark {
     padding: 32px 0;
   }
 }
+
+.image-input {
+  display: grid;
+  gap: .75rem;
+  padding: 1rem;
+  border: 1px dashed currentColor;
+  border-radius: .75rem;
+}
+.image-input input { max-width: 100%; }
+.image-input p { overflow-wrap: anywhere; margin: 0; }

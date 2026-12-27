@@ -29,6 +29,7 @@ jobs:
       - name: API and HTTP integration
         working-directory: apps/api
         run: |
+          sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-vie tesseract-ocr-eng
           python -m pip install uv==0.14.0
           uv sync --locked
           uv run --locked ruff check

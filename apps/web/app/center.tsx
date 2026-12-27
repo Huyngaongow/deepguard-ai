@@ -3,6 +3,9 @@ import { useState, useEffect, useRef } from "react";
 import {
   credentials,
   highlight,
+  imageLimit,
+  parseImageReport,
+  type ImageReport,
   limits,
   parseReport,
   readStages,
@@ -40,7 +43,7 @@ export function Theme() {
   );
 }
 
-function Results({ report, content }: { report: Report; content: string }) {
+function Results({ report, content }: { report: Report; content?: string }) {
   const [selected, setSelected] = useState<number | null>(null);
   const evidence = report.evidence;
   const spans =
@@ -59,26 +62,41 @@ function Results({ report, content }: { report: Report; content: string }) {
       {evidence.length > 0 && (
         <>
           <h3>Bằng chứng ({evidence.length})</h3>
-          <div className="excerpt">
-            {highlight(content, spans).map(({ text, marked }, i) =>
-              marked ? <mark key={i}>{text}</mark> : text,
-            )}
-          </div>
-          <p>Chọn một dấu hiệu để xem vị trí. Chọn lại để xem tất cả.</p>
-          {evidence.map((item, i) => (
-            <button
-              className="evidence"
-              key={i}
-              aria-pressed={selected === i}
-              onClick={() => setSelected(i === selected ? null : i)}
-            >
-              {item.explanation}
-              <small>
-                {item.source} · {item.code} · Vị trí{" "}
-                {item.spans.map((s) => s.start + 1 + "–" + s.end).join(", ")}
-              </small>
-            </button>
-          ))}
+          {content !== undefined && (
+            <div className="excerpt">
+              {highlight(content, spans).map(({ text, marked }, i) =>
+                marked ? <mark key={i}>{text}</mark> : text,
+              )}
+            </div>
+          )}
+          {content !== undefined && (
+            <p>Chọn một dấu hiệu để xem vị trí. Chọn lại để xem tất cả.</p>
+          )}
+          {evidence.map((item, i) =>
+            content === undefined ? (
+              <p className="evidence" key={i}>
+                {item.explanation}
+                <small>
+                  {item.source} · {item.code} · Vị trí{" "}
+                  {item.spans.map((s) => s.start + 1 + "–" + s.end).join(", ")}{" "}
+                  trong nội dung trích xuất
+                </small>
+              </p>
+            ) : (
+              <button
+                className="evidence"
+                key={i}
+                aria-pressed={selected === i}
+                onClick={() => setSelected(i === selected ? null : i)}
+              >
+                {item.explanation}
+                <small>
+                  {item.source} · {item.code} · Vị trí{" "}
+                  {item.spans.map((s) => s.start + 1 + "–" + s.end).join(", ")}
+                </small>
+              </button>
+            ),
+          )}
         </>
       )}
       <h3>Giới hạn của báo cáo</h3>
@@ -93,7 +111,9 @@ function Results({ report, content }: { report: Report; content: string }) {
 }
 
 export default function Center() {
-  const [kind, setKind] = useState<Kind>("text");
+  const [kind, setKind] = useState<Kind | "image">("text");
+  const [file, setFile] = useState<File>();
+  const [imageReport, setImageReport] = useState<ImageReport>();
   const [content, setContent] = useState("");
   const [job, setJob] = useState<Job>();
   const [history, setHistory] = useState<Stage[]>([]);
@@ -107,9 +127,22 @@ export default function Center() {
   const count = Array.from(content).length;
   const last = history.at(-1);
 
+  function chooseImage(next?: File) {
+    const valid =
+      next &&
+      ["image/png", "image/jpeg"].includes(next.type) &&
+      next.size > 0 &&
+      next.size <= imageLimit;
+    setFile(valid ? next : undefined);
+    setError(next && !valid ? "Chọn ảnh PNG hoặc JPEG tối đa 4 MiB." : "");
+    setNotice("");
+  }
+
   function clear(message: string) {
     active.current?.abort();
     setContent("");
+    setFile(undefined);
+    setImageReport(undefined);
     setJob(undefined);
     setReport(undefined);
     setHistory([]);
@@ -132,7 +165,12 @@ export default function Center() {
     setNotice("");
     setError("");
     if (!job) {
-      const warning = validate(kind, content);
+      const warning =
+        kind === "image"
+          ? file
+            ? ""
+            : "Hãy chọn ảnh để phân tích."
+          : validate(kind, content);
       if (warning) {
         setError(warning);
         field.current?.focus();
@@ -172,12 +210,19 @@ export default function Center() {
       if (!current.path) {
         setJob(current);
         const receipt = await (
-          await send(session, "", signal, "POST", { kind, content })
+          await send(
+            session,
+            kind === "image" ? "/image" : "",
+            signal,
+            "POST",
+            kind === "image" ? file : { kind, content },
+          )
         ).json();
         signal.throwIfAborted();
         const expires = Date.parse(receipt.expires_at);
         if (!/^[0-9a-f-]{36}$/.test(receipt.id) || !Number.isFinite(expires))
           throw new Error();
+        setFile(undefined);
         current = { session, path: "/" + receipt.id, expires };
         setJob(current);
       }
@@ -193,7 +238,8 @@ export default function Center() {
             await send(session, current.path + "/report", signal)
           ).json();
           signal.throwIfAborted();
-          setReport(parseReport(data.report, count));
+          if (kind === "image") setImageReport(parseImageReport(data.report));
+          else setReport(parseReport(data.report, count));
           return;
         }
         if (["failed", "cancelled"].includes(events.at(-1)!)) return;
@@ -209,7 +255,7 @@ export default function Center() {
       }
       if (
         e instanceof RequestFailure &&
-        [413, 422].includes(e.status) &&
+        [413, 415, 422].includes(e.status) &&
         !job?.path
       )
         setJob(undefined);
@@ -240,7 +286,7 @@ export default function Center() {
           <div className="row">
             <h2>Trung tâm phân tích</h2>
             <div className="tabs">
-              {(["text", "url"] as const).map((type) => (
+              {(["text", "url", "image"] as const).map((type) => (
                 <button
                   type="button"
                   key={type}
@@ -252,52 +298,86 @@ export default function Center() {
                   }}
                 >
                   <Icon name={type} />
-                  {type === "text" ? "Văn bản" : "URL"}
+                  {type === "text" ? "Văn bản" : type === "url" ? "URL" : "Ảnh"}
                 </button>
               ))}
             </div>
           </div>
-          <label htmlFor="content">
-            {kind === "text" ? "Nội dung cần kiểm tra" : "Địa chỉ cần kiểm tra"}
-          </label>
-          <div className="input">
-            <textarea
-              id="content"
-              ref={field}
-              spellCheck={false}
-              autoComplete="off"
-              autoCapitalize="off"
-              inputMode={kind === "url" ? "url" : "text"}
-              aria-describedby="hint limit"
-              rows={kind === "text" ? 4 : 2}
-              placeholder={
-                kind === "text"
-                  ? "Dán tin nhắn, email hoặc nội dung đáng ngờ vào đây…"
-                  : "https://example.invalid/…"
-              }
-              value={content}
-              onChange={(e) => {
-                setContent(e.target.value);
-                setError("");
-                setNotice("");
+          {kind === "image" ? (
+            <div
+              className="image-input"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                chooseImage(e.dataTransfer.files[0]);
               }}
-            />
-            <div className="row">
-              {content && (
-                <button
-                  className="reset"
-                  type="button"
-                  onClick={() => clear("")}
-                >
-                  Xóa nội dung
-                </button>
-              )}
-              <span id="limit" className={count > limits[kind] ? "error" : ""}>
-                {count.toLocaleString("vi-VN")} /{" "}
-                {limits[kind].toLocaleString("vi-VN")}
-              </span>
+            >
+              <label htmlFor="screenshot">
+                Chọn hoặc kéo thả ảnh chụp màn hình
+              </label>
+              <input
+                type="file"
+                id="screenshot"
+                accept="image/png,image/jpeg"
+                aria-describedby="image-hint"
+                onChange={(e) => chooseImage(e.target.files?.[0])}
+              />
+              <small id="image-hint">
+                PNG hoặc JPEG · tối đa 4 MiB, 4 triệu điểm ảnh và 4096 px mỗi
+                chiều.
+              </small>
+              {file && <p>Ảnh đã chọn: {file.name}</p>}
             </div>
-          </div>
+          ) : (
+            <>
+              <label htmlFor="content">
+                {kind === "text"
+                  ? "Nội dung cần kiểm tra"
+                  : "Địa chỉ cần kiểm tra"}
+              </label>
+              <div className="input">
+                <textarea
+                  id="content"
+                  ref={field}
+                  spellCheck={false}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  inputMode={kind === "url" ? "url" : "text"}
+                  aria-describedby="hint limit"
+                  rows={kind === "text" ? 4 : 2}
+                  placeholder={
+                    kind === "text"
+                      ? "Dán tin nhắn, email hoặc nội dung đáng ngờ vào đây…"
+                      : "https://example.invalid/…"
+                  }
+                  value={content}
+                  onChange={(e) => {
+                    setContent(e.target.value);
+                    setError("");
+                    setNotice("");
+                  }}
+                />
+                <div className="row">
+                  {content && (
+                    <button
+                      className="reset"
+                      type="button"
+                      onClick={() => clear("")}
+                    >
+                      Xóa nội dung
+                    </button>
+                  )}
+                  <span
+                    id="limit"
+                    className={count > limits[kind] ? "error" : ""}
+                  >
+                    {count.toLocaleString("vi-VN")} /{" "}
+                    {limits[kind].toLocaleString("vi-VN")}
+                  </span>
+                </div>
+              </div>
+            </>
+          )}
           <div className="row submit">
             <div id="hint">
               <Icon name="lock" />
@@ -314,7 +394,11 @@ export default function Center() {
         </form>
       ) : (
         <>
-          <h2>{report ? "Báo cáo phân tích" : "Tiến trình phân tích"}</h2>
+          <h2>
+            {report || imageReport
+              ? "Báo cáo phân tích"
+              : "Tiến trình phân tích"}
+          </h2>
           <div role="status">
             {history.length ? (
               <ol className="steps">
@@ -327,10 +411,33 @@ export default function Center() {
             ) : (
               "Chưa xác nhận được yêu cầu."
             )}
-            {last === "completed" && !report && busy && "Đang lấy báo cáo…"}
-            {report && "Đã có báo cáo."}
+            {last === "completed" &&
+              !report &&
+              !imageReport &&
+              busy &&
+              "Đang lấy báo cáo…"}
+            {(report || imageReport) && "Đã có báo cáo."}
           </div>
           {report && <Results content={content} report={report} />}
+          {imageReport && (
+            <>
+              <ul>
+                {imageReport.notices.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+              {imageReport.sections.map((s, i) => (
+                <section key={i}>
+                  <h3>
+                    {s.source === "OCR"
+                      ? "Chữ đọc từ ảnh (OCR)"
+                      : "Nội dung mã QR"}
+                  </h3>
+                  <Results report={s.report} />
+                </section>
+              ))}
+            </>
+          )}
           <p>
             Tải lại trang sẽ mất quyền truy cập.{" "}
             {job.expires > 0 &&
@@ -339,7 +446,7 @@ export default function Center() {
                 "."}
           </p>
           <div className="actions">
-            {report && (
+            {(report || imageReport) && (
               <button
                 className="primary"
                 disabled={!!busy}
@@ -349,11 +456,15 @@ export default function Center() {
                 Tải báo cáo TXT
               </button>
             )}
-            {!report && !busy && last !== "failed" && last !== "cancelled" && (
-              <button className="primary" onClick={() => run("track")}>
-                Thử lại
-              </button>
-            )}
+            {!report &&
+              !imageReport &&
+              !busy &&
+              last !== "failed" &&
+              last !== "cancelled" && (
+                <button className="primary" onClick={() => run("track")}>
+                  Thử lại
+                </button>
+              )}
             {job.path ? (
               <button
                 disabled={busy === "delete" || busy === "download"}

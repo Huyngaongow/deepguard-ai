@@ -4,7 +4,7 @@
 
 ## Use case và ranh giới
 
-Người dùng phổ thông Việt Nam cần biết có nên dừng giao dịch và xác minh qua kênh nào. Bản 2.8 cho phép kiểm tra văn bản và URL trên web. Người vận hành dùng /health để biết tiến trình còn phản hồi và /ready để kiểm tra PostgreSQL, phiên bản schema và quyền SELECT. Hai phép kiểm tra độc lập, không xác nhận chất lượng AI.
+Người dùng phổ thông Việt Nam cần biết có nên dừng giao dịch và xác minh qua kênh nào. Bản 2.9 cho phép kiểm tra văn bản, URL và ảnh chụp chứa chữ hoặc QR trên web. Người vận hành dùng /health để biết tiến trình còn phản hồi và /ready để kiểm tra PostgreSQL, phiên bản schema và quyền SELECT. Hai phép kiểm tra độc lập, không xác nhận chất lượng AI.
 
 MVP nhận tin nhắn, email dạng văn bản, URL hoặc ảnh chứa chữ/QR. Người dùng theo dõi tiến độ, kiểm tra bằng chứng cụ thể, lấy báo cáo và xóa yêu cầu. Sau MVP thêm ảnh pháp chứng, giọng nói, video, tri thức và nguồn danh tiếng. Không nhận diện danh tính sinh trắc học.
 
@@ -176,3 +176,26 @@ Dự kiến UUID PK từng bảng, FK ở phía con với index, UNIQUE FK cho q
 - Kiểm tra chữ ký file, số pixel, thời lượng, CPU/RAM, timeout. Cô lập decoder. Không dùng file thật trong CI. Xóa theo yêu cầu và TTL trước khi nhận dữ liệu. Không lưu lịch sử mặc định.
 - Trước production tách role migration và runtime, backup mã hóa, thử restore vào DB riêng, chạy migration và kiểm tra số bản ghi, quyền, TTL. Không rollback phá dữ liệu trên DB dùng chung. Xác định RPO/RTO, thời hạn backup và cách áp lại yêu cầu xóa sau restore.
 - Trước công bố benchmark, tách train/validation/test theo nguồn, người và chiến dịch, kiểm tra trùng lặp. Đánh giá pretrained trước fine-tune, so baseline đơn và bỏ từng agent để đo đóng góp.
+
+## 2.9 · Ảnh chụp, OCR và QR
+
+Ảnh được gửi nhị phân qua route cùng origin. Proxy và API giới hạn 4 MiB khi đọc, cả khi thiếu Content-Length. Pillow giới hạn định dạng, số điểm ảnh, cạnh dài và số khung, kiểm tra cấu trúc và giải mã trước khi xếp hàng. API lưu byte ảnh trong cùng bản ghi PostgreSQL với quyền phiên và TTL. Cột content của bản ghi ảnh lưu SHA-256 để nhận biết nội dung khi gửi lại. Migration 0004 giữ các yêu cầu cũ. Khi hạ xuống 0003, migration xóa các yêu cầu ảnh có chủ sở hữu vì phiên bản cũ không phục vụ được chúng.
+
+Worker truyền byte qua stdin sang tiến trình con. ZXing-C++ giải mã QR và che vùng đã đọc trước khi Tesseract đọc raster với vie+eng, chế độ chữ thưa và một luồng OpenMP. Mỗi nguồn đi qua Content & Link, đối chiếu bằng chứng và Response riêng để giữ đúng vị trí. Báo cáo chỉ lưu nguồn, độ dài, dấu hiệu, vị trí và khuyến nghị. Cập nhật kết quả đồng thời gỡ byte ảnh với điều kiện đúng lượt xử lý, còn hạn và bản ghi còn tồn tại. Chỉ số thử nghiệm không xuất hiện trong báo cáo.
+
+Ngân sách cho ảnh gồm 12 giây gọi OCR và 20 giây cho tiến trình phân tích. Worker giữ quyền xử lý công việc trong 30 giây mỗi lượt. Trên Linux, tiến trình con đặt giới hạn không gian địa chỉ 768 MiB và CPU 16/18 giây (mềm/cứng), có hiệu lực cho các tiến trình nó tạo. Bản chạy trực tiếp Windows dùng giới hạn ảnh và timeout. Nếu QR đọc được nhưng OCR lỗi, báo cáo nêu rõ phần thiếu. Thất bại công cụ khi không có kết quả được ghi là lỗi công việc.
+
+### Chọn công cụ và số đo ban đầu
+
+Tesseract 5 và ZXing-C++ dùng Apache-2.0, Pillow dùng MIT-CMU. Cả ba chạy trên CPU. Dữ liệu ngôn ngữ được cài trước khi khởi động. Hợp đồng CLI dùng stdin/stdout và `--psm 11` được đối chiếu bằng `tesseract --help-extra`. Cách gọi thư viện để giải mã nhiều QR được đối chiếu với tài liệu của `zxingcpp.read_barcodes`. [Tesseract](https://tesseract-ocr.github.io/tessdoc/) · [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp)
+
+Trên Linux/Python 3.12, từ apps/api chạy `.venv/bin/python -m benchmarks.evaluate_screenshots` với Tesseract và dữ liệu vie/eng trong môi trường. Script dựng ảnh tổng hợp bằng DejaVu Sans, ghi thời gian tiến trình con và max RSS do wait4 báo (MiB, không cộng tổng bộ nhớ mọi tiến trình). Một lần chạy trên Cloud với Tesseract 5.5.0, Pillow 13.0.0, ZXing-C++ 3.2.2 cho các kết quả sau.
+
+| Ảnh | Thời gian | Max RSS | Kết quả |
+|---|---:|---:|---|
+| 900×320 · chữ Việt / Anh cỡ 32 | 0,91 / 0,63 s | 41,5 / 41,5 MiB | OCR đọc được cả hai, câu tiếng Việt khớp quy tắc hỏi OTP |
+| Chữ Việt cỡ 12 / cỡ 19 làm mờ 2 px | 0,63 / 0,69 s | 41,4 / 41,5 MiB | Chữ nhỏ có lỗi dấu nhưng còn nhận ra tín hiệu. Ảnh mờ bỏ sót tín hiệu |
+| QR / chữ Việt kèm QR | 0,66 / 0,55 s | 41,3 / 41,4 MiB | Đọc được URL thử nghiệm, ảnh kết hợp tách được hai nguồn |
+| 2000×2000 · chữ và QR | 1,65 s | 74,1 MiB | Đúng hai nguồn ở biên 4 triệu điểm ảnh |
+
+Tất cả ảnh lấy từ cùng một mẫu tự dựng, URL dùng miền .invalid. Các số đo trên hỗ trợ chọn ngân sách ban đầu. Mốc 2.10 cần tập kiểm tra độc lập, ảnh chụp đa dạng hơn và đo lặp để đánh giá độ trễ, tỷ lệ đọc và lỗi thực tế.

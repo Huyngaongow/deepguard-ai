@@ -27,7 +27,7 @@ export default async function Home() {
                 <span>trước khi tin.</span>
               </h1>
               <p>
-                Nhận biết dấu hiệu lừa đảo trong tin nhắn và liên kết. Xem bằng
+                Nhận biết dấu hiệu lừa đảo trong tin nhắn, liên kết và ảnh chụp. Xem bằng
                 chứng và cách xử lý tiếp theo.
               </p>
             </div>
