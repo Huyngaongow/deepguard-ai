@@ -106,7 +106,7 @@ def normalize(value: str) -> tuple[str, list[int]]:
     return "".join(chars), positions
 
 
-def analyze_text(value: str) -> TextSignals:
+def analyze_text(value: str, *, all_matches: bool = False) -> TextSignals:
     normalized, positions = normalize(value)
     candidates: dict[str, list[Signal]] = {}
     for rule in RULES:
@@ -141,7 +141,8 @@ def analyze_text(value: str) -> TextSignals:
             ):
                 continue
             found.append(signal)
-            break
+            if not all_matches:
+                break
     return TextSignals(
         outcome="signals_found" if found else "insufficient_evidence",
         signals=sorted(found, key=lambda signal: signal.start),
