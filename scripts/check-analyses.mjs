@@ -5,7 +5,7 @@ import { test } from "node:test";
 const endpoint = "http://127.0.0.1:8000/api/v1/analyses";
 
 for (const [kind, content] of [
-  ["text", "🔎 Hãy gửi mã OTP cho tôi."],
+  ["text", "🔎 Hãy gửi mã OTP cho tôi. http://example.invalid/ http://example.invalid/"],
   ["url", "https://example.invalid/kiem-tra?next=https%3A%2F%2Fother.invalid"],
 ]) {
   test(`submit, retry, read and delete ${kind}`, async () => {
@@ -34,8 +34,22 @@ for (const [kind, content] of [
       assert.deepEqual(await (await send(endpoint, submission)).json(), receipt);
       assert.deepEqual(await (await send(url, { headers })).json(), receipt);
       assert.equal((await send(url)).status, 401);
+      const combined = await send(url + "/content-signals", { headers });
+      assert.equal(combined.status, 200);
+      const agent = await combined.json();
+      assert.equal(agent.agent, "content-link-v1");
+      assert.equal(agent.links_checked, 1);
+      assert.equal(agent.coverage, "complete");
+      assert.equal(JSON.stringify(agent).includes("example.invalid"), false);
       const signals = await send(url + "/text-signals", { headers });
       if (kind === "text") {
+        assert.deepEqual(agent.findings.map((item) => item.code), ["credential_request", "plain_http"]);
+        const spans = agent.findings[1].spans;
+        assert.equal(spans.length, 2);
+        assert.ok(spans[0].start < spans[1].start);
+        for (const { start, end } of spans) {
+          assert.equal(Array.from(content).slice(start, end).join(""), "http");
+        }
         assert.equal(signals.status, 200);
         const report = await signals.json();
         assert.equal(report.outcome, "signals_found");
@@ -43,6 +57,7 @@ for (const [kind, content] of [
         assert.equal(signal.code, "credential_request");
         assert.equal(Array.from(content).slice(signal.start, signal.end).join(""), "gửi mã OTP");
       } else {
+        assert.deepEqual(agent.findings.map((item) => item.code), ["external_target"]);
         assert.equal(signals.status, 404);
         const inspection = await send(url + "/url-signals", { headers });
         assert.equal(inspection.status, 200);
@@ -59,5 +74,6 @@ for (const [kind, content] of [
     }
     assert.equal((await send(url, { headers })).status, 404);
     assert.equal((await send(url + "/" + kind + "-signals", { headers })).status, 404);
+    assert.equal((await send(url + "/content-signals", { headers })).status, 404);
   });
 }
