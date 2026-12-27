@@ -13,6 +13,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from .content_agent import ContentSignals, analyze_content
+from .response_agent import ReportResponse, Status, render_text, respond
 from .risk import Assessment
 from .text_signals import TextSignals, analyze_text
 from .url_signals import UrlSignals, analyze_url, parse_url
@@ -31,9 +32,6 @@ class Submission(BaseModel):
         if self.kind == "url":
             parse_url(value)
         return self
-
-
-Status = Literal["queued", "running", "completed", "failed", "cancelled"]
 
 
 class Receipt(BaseModel):
@@ -92,6 +90,11 @@ Owner = Annotated[bytes, Depends(owner)]
 Database = Annotated[Engine, Depends(require_db)]
 FIELDS = "id, kind, status, created_at, expires_at"
 OWNED = "id=:id AND owner_hash=:owner AND expires_at > statement_timestamp()"
+PUBLIC_ASSESSMENT = """
+    result->'assessment'->>'version' AS version,
+    result->'assessment'->>'state' AS state,
+    result->'assessment'->>'evidence_groups' AS evidence_groups
+"""
 
 
 @router.post("", status_code=202)
@@ -198,9 +201,7 @@ def assessment(request_id: UUID, db: Database, identity: Owner) -> WorkflowAsses
     with db.connect() as conn:
         row = conn.execute(
             text(f"""
-                SELECT status, result->'assessment'->>'version' AS version,
-                       result->'assessment'->>'state' AS state,
-                       result->'assessment'->>'evidence_groups' AS evidence_groups
+                SELECT status, {PUBLIC_ASSESSMENT}
                 FROM analysis_requests WHERE {OWNED}
             """),
             {"id": request_id, "owner": identity},
@@ -213,6 +214,48 @@ def assessment(request_id: UUID, db: Database, identity: Owner) -> WorkflowAsses
             version=row.version, state=row.state, evidence_groups=row.evidence_groups
         )
     return WorkflowAssessment(status=row.status, assessment=public)
+
+
+@router.get(
+    "/{request_id}/report",
+    response_model=ReportResponse,
+    responses={200: {"content": {"text/plain": {"schema": {"type": "string"}}}}},
+)
+def report(
+    request_id: UUID, db: Database, identity: Owner, download: bool = False
+) -> ReportResponse | Response:
+    """Build a Vietnamese report from the stored public evidence. Download when ready."""
+    with db.connect() as conn:
+        row = conn.execute(
+            text(f"""
+                SELECT status, char_length(content) AS size, result - 'assessment' AS signals,
+                       {PUBLIC_ASSESSMENT}
+                FROM analysis_requests WHERE {OWNED}
+            """),
+            {"id": request_id, "owner": identity},
+        ).one_or_none()
+    if row is None:
+        raise HTTPException(404)
+    try:
+        signals = None
+        public = None
+        if row.status == "completed" and row.version is not None and row.signals is not None:
+            signals = ContentSignals.model_validate(row.signals, strict=True)
+            public = Assessment(
+                version=row.version, state=row.state, evidence_groups=row.evidence_groups
+            )
+        response = respond(row.status, signals, public, row.size)
+    except ValueError:
+        response = ReportResponse(
+            status=row.status, message="Không thể kiểm chứng dữ liệu báo cáo. Hãy gửi yêu cầu mới."
+        )
+    if download and response.report is not None:
+        return Response(
+            render_text(response.report),
+            media_type="text/plain",
+            headers={"Content-Disposition": 'attachment; filename="deepguard-report.txt"'},
+        )
+    return response
 
 
 def owned_content(
