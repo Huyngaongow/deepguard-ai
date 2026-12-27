@@ -12,6 +12,7 @@ from pydantic import UUID4, BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from .content_agent import ContentSignals, analyze_content
 from .text_signals import TextSignals, analyze_text
 from .url_signals import UrlSignals, analyze_url, parse_url
 
@@ -135,33 +136,44 @@ def read(request_id: UUID, db: Database, identity: Owner) -> Receipt:
 
 
 def owned_content(
-    request_id: UUID, db: Engine, identity: bytes, kind: Literal["text", "url"]
-) -> str:
+    request_id: UUID, db: Engine, identity: bytes, kind: Literal["text", "url"] | None = None
+) -> tuple[Literal["text", "url"], str]:
     with db.connect() as conn:
-        content = conn.scalar(
-            text(f"SELECT content FROM analysis_requests WHERE {OWNED} AND kind=:kind"),
+        row = conn.execute(
+            text(
+                f"SELECT kind, content FROM analysis_requests WHERE {OWNED} "
+                "AND kind IN ('text','url') AND kind=coalesce(:kind,kind)"
+            ),
             {"id": request_id, "owner": identity, "kind": kind},
-        )
-    if content is None:
+        ).one_or_none()
+    if row is None:
         raise HTTPException(404)
-    return content
+    return row.kind, row.content
 
 
 @router.get("/{request_id}/text-signals")
 def text_signals(request_id: UUID, db: Database, identity: Owner) -> TextSignals:
     """Inspect a live text request without persisting findings or changing the job status."""
-    return analyze_text(owned_content(request_id, db, identity, "text"))
+    _, content = owned_content(request_id, db, identity, "text")
+    return analyze_text(content)
 
 
 @router.get("/{request_id}/url-signals")
 def url_signals(request_id: UUID, db: Database, identity: Owner) -> UrlSignals:
     """Inspect a URL locally without DNS, network requests or redirect traversal."""
-    content = owned_content(request_id, db, identity, "url")
+    _, content = owned_content(request_id, db, identity, "url")
     try:
         return analyze_url(content)
     except ValueError:
         # Older submissions may predate stricter host validation.
         raise HTTPException(422) from None
+
+
+@router.get("/{request_id}/content-signals")
+def content_signals(request_id: UUID, db: Database, identity: Owner) -> ContentSignals:
+    """Run the offline Content & Link agent on a live request owned by the caller."""
+    kind, content = owned_content(request_id, db, identity)
+    return analyze_content(kind, content)
 
 
 @router.delete("/{request_id}", status_code=204)
