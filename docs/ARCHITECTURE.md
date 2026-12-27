@@ -1,0 +1,78 @@
+# Kiến trúc và quyết định · 27/12/2026
+
+[Đặc tả gốc](PROJECT_SPEC.md) · [Lộ trình](../ROADMAP.md)
+
+## Use case và ranh giới
+
+Người dùng phổ thông Việt Nam cần biết có nên dừng giao dịch và xác minh qua kênh nào. Hôm nay họ xem hướng dẫn và kiểm tra kết nối. Người vận hành dùng /health để biết tiến trình còn phản hồi và /ready để kiểm tra PostgreSQL, phiên bản schema và quyền SELECT. Hai phép kiểm tra độc lập, không xác nhận chất lượng AI.
+
+MVP nhận tin nhắn, email dạng văn bản, URL hoặc ảnh chứa chữ/QR. Người dùng theo dõi tiến độ, kiểm tra bằng chứng cụ thể, lấy báo cáo và xóa yêu cầu. Sau MVP thêm ảnh pháp chứng, giọng nói, video, tri thức và nguồn danh tiếng. Không nhận diện danh tính sinh trắc học.
+
+~~~mermaid
+flowchart LR
+ Browser --> Web[Next.js SSR]
+ Web -->|GET health và ready| API[FastAPI]
+ API --> PG[(PostgreSQL 17)]
+ API -. MVP .-> Queue[Redis / worker]
+ Queue -.-> Graph[Orchestrator]
+ Graph -.-> Models[Inference cô lập]
+ Queue -.-> Store[(Object storage riêng)]
+ Graph -.-> PG
+~~~
+
+Nét đứt là thiết kế tương lai. Web chỉ gọi hai đường dẫn cố định từ server, không chuyển cookie, không theo redirect. Không cần mở CORS. API trả mã 503 chung khi DB chưa sẵn sàng. Không cache trạng thái. Log dùng mẫu route, HTTP status, request ID do server tạo. Tắt access log của Uvicorn để tránh ghi query. Chỉ chạy local, chưa có xác thực hay giới hạn tần suất. Trước khi mở mạng phải thêm HTTPS, hạn mức, kiểm soát tài liệu API và lọc log tại proxy.
+
+## Quyết định
+
+1. Modular monolith với worker chung hợp đồng giảm số dịch vụ và đơn giản hóa giao dịch so với microservices. Tách inference khi tải GPU, cô lập hoặc vòng đời mô hình đòi hỏi. Chỉ tách dịch vụ độc lập sau khi đo tải. Dùng SQLAlchemy đồng bộ trong endpoint def để FastAPI chạy trong thread pool. Giới hạn pool và thời gian truy vấn. Đo p95 trước khi chọn async.
+2. [Next App Router](https://nextjs.org/docs/app/getting-started/installation), [React](https://react.dev/versions), Node 24 và TypeScript 5.9. CSS theo hệ điều hành và Node test đủ cho trang SSR đầu tiên. Đánh giá Tailwind/shadcn lúc có bộ form, Query/Zod khi có trạng thái client và dữ liệu động, Recharts chỉ cho số liệu thật. ESLint 10 chạy plugin Next trực tiếp. Không phụ thuộc font từ bên ngoài.
+3. Python 3.12 để giới hạn ma trận wheel cho các bước AI. [FastAPI](https://fastapi.tiangolo.com/release-notes/), Pydantic 2, [SQLAlchemy 2.0 + Psycopg 3](https://docs.sqlalchemy.org/en/20/dialects/postgresql.html), [Alembic](https://alembic.sqlalchemy.org/en/latest/tutorial.html), [PostgreSQL 17](https://www.postgresql.org/support/versioning/) theo bản cài sẵn. Khóa phiên bản bằng [uv](https://docs.astral.sh/uv/concepts/projects/sync/) và npm. Kiểm tra lại hỗ trợ, giấy phép, wheel CPU/GPU và chi phí của từng gói khi thực sự tích hợp. Chưa xác minh stack ML.
+4. Đặc tả §8 cần kiểm chứng trước tính điểm nhưng §22 đặt agent chuyên trách ở giai đoạn 4. MVP đã kiểm tra nguồn và loại bằng chứng không hợp lệ bằng logic xác định. Giai đoạn 4 bổ sung agent đối chiếu đa nguồn. Khi thiếu căn cứ dùng score nullable và trạng thái chưa đủ thông tin, không gán 0. Điểm 0–100 không phải xác suất. Ngưỡng, tập đánh giá Việt, thời hạn lưu và ngân sách chưa được duyệt.
+5. Chưa cần broker, vector DB, LLM hoặc GPU cho Foundation. MVP chọn polling trước, chuyển SSE nếu cần độ trễ thấp hơn. Đánh giá LangGraph theo khả năng phục hồi và chi phí so với state machine có kiểu. Redis/Celery cho việc dài, lưu ID công việc thay vì nội dung. Xử lý idempotent, giới hạn retry, timeout, phân biệt thất bại với không phát hiện rủi ro.
+
+## Luồng mục tiêu (§7–11, §14)
+
+~~~mermaid
+flowchart TD
+ Validate[Kiểm tra đầu vào và quyền] --> Route[Orchestrator phân loại]
+ Route --> Content[Content và Link / OCR / QR]
+ Route --> Media[Media Forensics]
+ Route --> Threat[Threat Intelligence]
+ Content --> Verify[Kiểm chứng nguồn và mâu thuẫn]
+ Media --> Verify
+ Threat --> Verify
+ Verify --> Risk[Risk Engine]
+ Risk --> Response[Response tiếng Việt]
+ Response --> Report[Báo cáo và khuyến nghị]
+~~~
+
+POST /api/v1/analyses dự kiến trả 202 và ID. Ràng buộc khóa idempotency theo chủ sở hữu. GET theo ID trả trạng thái, events và report phải kiểm tra cùng chủ sở hữu. DELETE hủy worker và xóa dữ liệu liên quan. Chuẩn hóa lỗi có code, message an toàn và request ID. Chỉ thêm history có phân trang và feedback khi có đồng ý lưu.
+
+## ERD mục tiêu (§15)
+
+~~~mermaid
+erDiagram
+ Users o|--o{ AnalysisRequests : owns
+ AnalysisRequests ||--o{ UploadedAssets : contains
+ AnalysisRequests ||--o{ AnalysisJobs : schedules
+ AnalysisJobs ||--o{ AgentRuns : runs
+ AgentRuns ||--o{ EvidenceItems : produces
+ KnowledgeSources o|--o{ EvidenceItems : cites
+ ThreatIndicators o|--o{ EvidenceItems : matches
+ AnalysisRequests ||--o| RiskAssessments : scores
+ RiskAssessments ||--o| AnalysisReports : explains
+ AnalysisRequests ||--o{ Feedback : receives
+ Users o|--o{ AuditLogs : acts
+~~~
+
+Chỉ analysis_requests có trong migration 0001. UUID PK, kind và status có CHECK, created_at và expires_at có múi giờ, hạn sau thời điểm tạo, index theo hạn. Chưa có dữ liệu người dùng hay tác vụ dọn tự động. Không tạo trước các bảng chưa dùng.
+
+Dự kiến UUID PK từng bảng, FK ở phía con với index, UNIQUE FK cho quan hệ 1:1. Index (owner_id, created_at) cho lịch sử và (status, created_at) cho hàng đợi. Điểm CHECK 0–100 khi có giá trị. Evidence giữ tham chiếu vị trí, nguồn, thời điểm, phiên bản mô hình và độ tin cậy. Tệp ở bucket riêng, chỉ lưu object key. Xóa dây chuyền kết quả theo request, xóa object qua hàng đợi có retry và đối soát. Danh mục nguồn dùng chung tách khỏi dữ liệu người dùng. Audit tối thiểu không chứa nội dung.
+
+## Rủi ro và điều kiện mở tính năng
+
+- Trước nhận nội dung, có phiên riêng kể cả khách, kiểm tra quyền từng tài nguyên, chống CSRF nếu dùng cookie, giới hạn kích thước/tần suất, SQL tham số hóa, escape đầu ra. UUID không đủ để cấp quyền.
+- Link và QR chỉ được phân tích như dữ liệu. Không truy cập đích. Tra cứu ngoài phải có đồng ý và danh sách đích cho phép. Chặn egress mặc định ở worker, giới hạn tool, không dùng chỉ dẫn trong OCR để điều khiển agent.
+- Kiểm tra chữ ký file, số pixel, thời lượng, CPU/RAM, timeout. Cô lập decoder. Không dùng file thật trong CI. Xóa theo yêu cầu và TTL trước khi nhận dữ liệu. Không lưu lịch sử mặc định.
+- Trước production tách role migration và runtime, backup mã hóa, thử restore vào DB riêng, chạy migration và kiểm tra số bản ghi, quyền, TTL. Không rollback phá dữ liệu trên DB dùng chung. Xác định RPO/RTO, thời hạn backup và cách áp lại yêu cầu xóa sau restore.
+- Trước công bố benchmark, tách train/validation/test theo nguồn, người và chiến dịch, kiểm tra trùng lặp. Đánh giá pretrained trước fine-tune, so baseline đơn và bỏ từng agent để đo đóng góp.
