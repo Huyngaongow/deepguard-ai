@@ -4,7 +4,7 @@
 
 An agentic, multimodal AI system for online scam detection, deepfake analysis, and identity fraud risk assessment.
 
-**MVP 2.5** tự động phân tích văn bản và URL bằng Content & Link Agent chạy nền. API cung cấp lịch sử trạng thái và tín hiệu lưu trong PostgreSQL. Trang chủ chỉ hiển thị trạng thái API và DB. Chưa có chấm điểm hay báo cáo rủi ro.
+**MVP 2.6** tự động phân tích văn bản và URL, đối chiếu bằng chứng và thử nghiệm chỉ số rủi ro trong worker. API cung cấp lịch sử trạng thái, tín hiệu và tình trạng đánh giá. Trang chủ chỉ hiển thị trạng thái API và DB. Chưa công bố điểm hoặc báo cáo rủi ro.
 
 [Đặc tả](docs/PROJECT_SPEC.md) · [Kiến trúc và ERD](docs/ARCHITECTURE.md) · [Lộ trình](ROADMAP.md) · [Tiến độ](PROGRESS.md) · [Quy tắc](AGENTS.md)
 
@@ -33,6 +33,7 @@ Khi /ready trả 200, chạy `node --test scripts/check-analyses.mjs` từ thư 
 | GET /api/v1/analyses/{id} | 200 kèm biên nhận nếu đúng phiên và còn hạn |
 | GET /api/v1/analyses/{id}/events | 200 với danh sách sự kiện theo thứ tự, thời điểm, số lần chạy và mã lỗi nếu có |
 | GET /api/v1/analyses/{id}/result | 200 với status và result. Trước khi hoàn thành hoặc khi lỗi, result là null |
+| GET /api/v1/analyses/{id}/assessment | 200 với status và assessment. Dùng cùng Authorization và thời hạn với /result |
 | GET /api/v1/analyses/{id}/text-signals | 200 với tín hiệu văn bản. URL, sai phiên hoặc hết hạn trả 404 |
 | GET /api/v1/analyses/{id}/url-signals | 200 với tín hiệu URL. Văn bản, sai phiên hoặc hết hạn trả 404 |
 | GET /api/v1/analyses/{id}/content-signals | 200 với kết quả tổng hợp cho văn bản hoặc URL đúng phiên, còn hạn |
@@ -48,6 +49,16 @@ Giới hạn 64 KiB mỗi JSON, tối đa 10.000 ký tự nội dung, URL HTTP(S
 2. Dùng GET trên Location mỗi 1–2 giây với cùng Authorization. Khi worker nhận việc, trạng thái chuyển sang running. Nếu công việc xong nhanh, dùng GET trên Location nối thêm `/events` để xem các bước đã xảy ra.
 3. Dừng hỏi khi completed hoặc failed. Đọc `/result` để lấy kết quả đã lưu. completed có thể đi kèm coverage partial hoặc insufficient_evidence. Khi failed, xem trường error trong sự kiện cuối. Không suy ra nội dung an toàn từ lỗi.
 4. DELETE xóa cả yêu cầu, lịch sử và kết quả. Nếu xóa trong lúc chạy, phép tính cục bộ đã bắt đầu có thể vẫn kết thúc nhưng không thể ghi lại dữ liệu. Khi hết hạn, các đường dẫn trên trả 404.
+
+### Đọc trạng thái đánh giá
+
+Sau khi completed, gọi GET trên Location nối thêm `/assessment`. Nếu chưa hoàn tất, thất bại hoặc kết quả có từ trước 2.6, assessment là null. Khi có đánh giá, evidence_groups đếm nhóm tín hiệu sau khi gộp. Đọc state để hiểu giới hạn.
+
+- insufficient_evidence nghĩa là chưa có tín hiệu đủ để tính chỉ số.
+- partial nghĩa là có URL lỗi hoặc bị bỏ qua do giới hạn. Worker giữ bằng chứng còn lại và không chấm điểm.
+- awaiting_calibration nghĩa là đã đối chiếu được tín hiệu, nhưng chưa đủ cơ sở để công bố điểm.
+
+API luôn trả score và level bằng null khi có assessment. Nếu /events có evidence_mismatch, kết quả agent không khớp khi đối chiếu và yêu cầu chuyển sang failed. Xem [báo cáo thử nghiệm và cách tái lập](docs/RISK_EVALUATION.md).
 
 ### Phân tích tin nhắn kèm liên kết
 

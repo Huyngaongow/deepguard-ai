@@ -1,6 +1,12 @@
 # Tiến độ · 27/12/2026
 
-**MVP 2.5 đã triển khai local, chờ duyệt.** Repo sạch tại 9286f1e trước mốc này.
+**MVP 2.6 đã triển khai local, chờ duyệt.** Repo sạch tại 6a99162 trước mốc này.
+
+## Milestone 2.6 · 27/12/2026
+
+- Worker đối chiếu bằng chứng với quy tắc và đầu vào, gộp sáu nhóm, từ chối mâu thuẫn, không tính chỉ số khi thiếu hoặc chỉ kiểm tra được một phần. Chỉ số 0–100 ở chế độ thử nghiệm trong JSONB. API /assessment trả trạng thái và số nhóm, không đưa điểm hoặc mức ra ngoài. Không thêm migration hay dependency.
+- Ruff đạt. 143/143 pytest với PostgreSQL tạm, smoke local trước và sau migration đạt. Docker build và 4/4 bài HTTP đạt cho cả văn bản lẫn URL, bao gồm kiểm tra hợp đồng /result, /assessment và xóa. Chưa chạy GitHub Actions.
+- [Thử nghiệm 34 mẫu tổng hợp](docs/RISK_EVALUATION.md) so sánh 48 bộ ngưỡng trên 16 mẫu dev. Bộ ban đầu khớp 15/18 nhãn check, đề xuất khớp 17/18, còn sót tình huống thẻ cào. Không áp dụng bộ đề xuất. Chưa đánh giá hiệu quả thực tế hoặc xác minh nguồn độc lập. Mốc kế sau duyệt là 2.7 Response Agent và báo cáo.
 
 ## Milestone 2.5 · 27/12/2026
 

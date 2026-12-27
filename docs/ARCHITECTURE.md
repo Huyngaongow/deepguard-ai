@@ -104,6 +104,14 @@ Với một agent và một tác vụ cho mỗi yêu cầu, dùng ngay hàng ana
 
 GET /events trả lịch sử theo thứ tự, sự kiện queued đầu tiên lấy từ created_at. GET /result chỉ đọc kết quả đã lưu. Ba đường dẫn -signals vẫn cho phép tính trực tiếp. Hệ thống chưa có báo cáo chấm điểm, SSE, worker heartbeat hay hàng đợi dành cho media. Đánh giá Redis/Celery hoặc LangGraph khi có nhiều nhánh xử lý hoặc tải đo được vượt nhu cầu hiện tại.
 
+## 2.6 · Kiểm chứng và chỉ số thử nghiệm
+
+Worker nhận đầu ra có kiểu nghiêm ngặt từ tiến trình con. Sau đó worker chạy lại các quy tắc trên đúng nội dung và loại đầu vào. So sánh thông tin tổng hợp, phạm vi bao phủ và tập bộ giá trị nguồn, mã, lý do, vị trí đầu và cuối. Từ chối vị trí rỗng hoặc vượt giới hạn. Gộp trùng, dùng lại kết quả chuẩn để tránh giữ lời giải thích do bên ngoài cung cấp. Bất đồng, thiếu hoặc thừa bằng chứng dẫn tới failed với evidence_mismatch, không thử lại. Đây là kiểm tra tính toàn vẹn, không xác minh sự thật độc lập. Đổi lại, chi phí tính quy tắc tăng do chạy hai lần. Bước đối chiếu ngoài tiến trình con chịu giới hạn thời gian giữ việc 30 giây khi ghi DB.
+
+Chính sách risk-experiment-v1 trong deepguard/risk.py chọn trọng số cao nhất mỗi nhóm, cộng và chặn tại 100. Các nhóm gồm thông tin đăng nhập, áp lực, danh tính, đề nghị tài chính, địa chỉ và đích liên kết. Nhóm trùng không cộng thêm. Nếu không có nhóm hoặc coverage partial thì chỉ số và mức thử nghiệm đều rỗng. Chỉ số không phải xác suất. Mốc thử nghiệm 20, 50, 80 phân tách thấp, đáng ngờ, cao và rất cao. Đây là giả định kỹ thuật. Xem [đánh giá ngưỡng](RISK_EVALUATION.md) trước khi thay đổi.
+
+Lưu assessment cùng result JSONB theo TTL cũ, không thay schema. GET /result loại khóa assessment trong truy vấn. GET /assessment chỉ lấy version, state và evidence_groups từ DB sau kiểm tra quyền và TTL. Kiểu trả về buộc score và level là null. Bản cũ thiếu assessment vẫn đọc được và không tự động tính lại. Dữ liệu thử nghiệm nội bộ vẫn có thể đọc bởi người quản trị PostgreSQL.
+
 ## Luồng mục tiêu (§7–11, §14)
 
 ~~~mermaid
