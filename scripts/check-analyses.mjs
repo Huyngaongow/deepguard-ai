@@ -66,6 +66,17 @@ for (const [kind, content] of [
         score: null,
         level: null,
       });
+      const reportResponse = await send(url + "/report", { headers });
+      assert.equal(reportResponse.status, 200);
+      const { report: summary } = await reportResponse.json();
+      assert.equal(summary.agent, "response-vi-v1");
+      assert.deepEqual(summary.evidence.map((item) => item.code), agent.findings.map((item) => item.code));
+      assert.ok(summary.actions.length > 0 && summary.limitations.length > 0);
+      const exported = await send(url + "/report?download=true", { headers });
+      assert.match(exported.headers.get("content-type"), /^text\/plain/);
+      const text = await exported.text();
+      assert.ok(text.includes(summary.summary));
+      assert.doesNotMatch(text + JSON.stringify(summary), /example\.invalid|other\.invalid|candidate|contributions|score|level/);
       const signals = await send(url + "/text-signals", { headers });
       if (kind === "text") {
         assert.deepEqual(agent.findings.map((item) => item.code), ["credential_request", "plain_http"]);
@@ -103,5 +114,7 @@ for (const [kind, content] of [
     assert.equal((await send(url + "/events", { headers })).status, 404);
     assert.equal((await send(url + "/result", { headers })).status, 404);
     assert.equal((await send(url + "/assessment", { headers })).status, 404);
+    assert.equal((await send(url + "/report", { headers })).status, 404);
+    assert.equal((await send(url + "/report?download=true", { headers })).status, 404);
   });
 }

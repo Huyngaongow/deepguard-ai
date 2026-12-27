@@ -44,6 +44,8 @@ def test_real_agent(session, body):
     path = receipt.headers["location"]
     assert client.get(path + "/result", headers=auth).json() == {"status": "queued", "result": None}
     assert client.get(path + "/assessment", headers=auth).json()["assessment"] is None
+    waiting = client.get(path + "/report?download=true", headers=auth)
+    assert waiting.json()["report"] is None and "content-disposition" not in waiting.headers
     assert flow.process_one(engine)
     assert not flow.process_one(engine)
     events = client.get(path + "/events", headers=auth).json()
@@ -63,10 +65,31 @@ def test_real_agent(session, body):
     assert "candidate" not in response.text + result.text
     assert "contributions" not in response.text + result.text
     assert response.headers["cache-control"] == "no-store"
+    response = client.get(path + "/report", headers=auth)
+    report = response.json()["report"]
+    assert report["state"] == assessment["state"]
+    assert [f["code"] for f in report["evidence"]] == [
+        f["code"] for f in result.json()["result"]["findings"]
+    ]
+    download = client.get(path + "/report?download=true", headers=auth)
+    assert download.headers["content-type"] == "text/plain; charset=utf-8"
+    assert download.headers["content-disposition"] == 'attachment; filename="deepguard-report.txt"'
+    assert download.headers["cache-control"] == "no-store"
+    assert report["summary"] in download.text
+    for secret in (
+        "private",
+        "123456",
+        "candidate",
+        "contributions",
+        "score",
+        "level",
+        auth["Authorization"],
+    ):
+        assert secret not in response.text + download.text
     retry = client.post(API, json=body, headers=auth)
     assert retry.json()["id"] == receipt.json()["id"] and retry.json()["status"] == "completed"
     assert not flow.process_one(engine)
-    for suffix in ("/events", "/result", "/assessment"):
+    for suffix in ("/events", "/result", "/assessment", "/report", "/report?download=true"):
         assert client.get(path + suffix).status_code == 401
         assert (
             client.get(
@@ -75,7 +98,7 @@ def test_real_agent(session, body):
             == 404
         )
     expire(engine)
-    for suffix in ("/events", "/result", "/assessment"):
+    for suffix in ("/events", "/result", "/assessment", "/report", "/report?download=true"):
         assert client.get(path + suffix, headers=auth).status_code == 404
     fresh = client.post(API, json=body, headers=auth)
     new = fresh.headers["location"]
@@ -91,6 +114,7 @@ def test_competing_workers_and_stale_write(session):
     (first,) = [j for j in jobs if j]
     assert first.attempt == 1
     assert client.get(path, headers=auth).json()["status"] == "running"
+    assert client.get(path + "/report", headers=auth).json()["report"] is None
     make_due(engine)
     second = flow.claim(engine)
     assert second.attempt == 2
@@ -129,6 +153,8 @@ def test_timeout_retry_budget(session, monkeypatch):
         make_due(engine)
     assert not flow.process_one(engine)
     assert client.get(path + "/result", headers=auth).json() == {"status": "failed", "result": None}
+    failed = client.get(path + "/report?download=true", headers=auth)
+    assert failed.json()["report"] is None and "thất bại" in failed.json()["message"]
 
 
 def test_agent_failure_is_sanitized(session, monkeypatch):
@@ -189,3 +215,24 @@ def test_legacy_result(session):
         "assessment": None,
     }
     assert client.get(path + "/result", headers=auth).json()["result"]["agent"] == "content-link-v1"
+    assert client.get(path + "/report", headers=auth).json()["report"] is None
+
+
+def test_partial_and_corrupt_report(session):
+    client, engine, auth = session
+    body = {"kind": "text", "content": "Gửi OTP. https://a..b.invalid"}
+    path = client.post(API, json=body, headers=auth).headers["location"]
+    assert flow.process_one(engine)
+    report = client.get(path + "/report", headers=auth).json()["report"]
+    assert report["state"] == "partial" and report["invalid_links"] == 1
+    assert report["evidence"][0]["code"] == "credential_request"
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                """UPDATE analysis_requests SET result=jsonb_set(
+               result,'{findings,0,code}',to_jsonb('private'::text))"""
+            )
+        )
+    response = client.get(path + "/report?download=true", headers=auth)
+    assert response.json()["report"] is None
+    assert "private" not in response.text and "content-disposition" not in response.headers
