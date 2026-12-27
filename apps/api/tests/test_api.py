@@ -32,9 +32,16 @@ def test_migration(monkeypatch):
     assert engine is not None
     with engine.connect() as conn:
         assert conn.scalar(text("select current_database()")) == "deepguard_test"
-        assert not conn.scalar(text("select count(*) from pg_tables where schemaname='public'"))
+        assert not conn.scalar(
+            text(
+                "select count(*) from pg_tables where schemaname='public' "
+                "and tablename <> 'alembic_version'"
+            )
+        )
     config = Config("alembic.ini")
     with TestClient(create_app()) as client:
+        assert client.get("/ready").status_code == 503
+        command.upgrade(config, "0001")
         assert client.get("/ready").status_code == 503
         command.upgrade(config, "head")
         assert client.get("/ready").json() == {"status": "ready"}
@@ -52,6 +59,8 @@ def test_migration(monkeypatch):
                 conn.execute(
                     text("insert into analysis_requests(kind,expires_at) values ('text',now())")
                 )
+        command.downgrade(config, "0001")
+        assert client.get("/ready").status_code == 503
         command.downgrade(config, "base")
         assert client.get("/ready").status_code == 503
     engine.dispose()
