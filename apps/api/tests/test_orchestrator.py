@@ -43,6 +43,7 @@ def test_real_agent(session, body):
     receipt = client.post(API, json=body, headers=auth)
     path = receipt.headers["location"]
     assert client.get(path + "/result", headers=auth).json() == {"status": "queued", "result": None}
+    assert client.get(path + "/assessment", headers=auth).json()["assessment"] is None
     assert flow.process_one(engine)
     assert not flow.process_one(engine)
     events = client.get(path + "/events", headers=auth).json()
@@ -52,10 +53,20 @@ def test_real_agent(session, body):
     assert result.json()["result"] == client.get(path + "/content-signals", headers=auth).json()
     assert result.json()["status"] == "completed"
     assert "private" not in result.text and "123456" not in result.text
+    response = client.get(path + "/assessment", headers=auth)
+    assessment = response.json()["assessment"]
+    assert assessment["state"] == (
+        "awaiting_calibration" if body == TEXT else "insufficient_evidence"
+    )
+    assert assessment["score"] is None and assessment["level"] is None
+    assert assessment["evidence_groups"] == (2 if body == TEXT else 0)
+    assert "candidate" not in response.text + result.text
+    assert "contributions" not in response.text + result.text
+    assert response.headers["cache-control"] == "no-store"
     retry = client.post(API, json=body, headers=auth)
     assert retry.json()["id"] == receipt.json()["id"] and retry.json()["status"] == "completed"
     assert not flow.process_one(engine)
-    for suffix in ("/events", "/result"):
+    for suffix in ("/events", "/result", "/assessment"):
         assert client.get(path + suffix).status_code == 401
         assert (
             client.get(
@@ -64,7 +75,7 @@ def test_real_agent(session, body):
             == 404
         )
     expire(engine)
-    for suffix in ("/events", "/result"):
+    for suffix in ("/events", "/result", "/assessment"):
         assert client.get(path + suffix, headers=auth).status_code == 404
     fresh = client.post(API, json=body, headers=auth)
     new = fresh.headers["location"]
@@ -101,7 +112,7 @@ def test_cancel_during_execution(session, deleted):
         expire(engine)
     assert not flow.finish(engine, job, result=flow.run_agent(job))
     assert not flow.process_one(engine)
-    for suffix in ("", "/events", "/result"):
+    for suffix in ("", "/events", "/result", "/assessment"):
         assert client.get(path + suffix, headers=auth).status_code == 404
 
 
@@ -143,3 +154,38 @@ def test_crash_budget(session):
     assert flow.claim(engine) is None
     last = client.get(path + "/events", headers=auth).json()[-1]
     assert last["status"] == "failed" and last["error"] == "lease_expired"
+
+
+def test_mismatch_fails_closed(session, monkeypatch):
+    from deepguard.content_agent import analyze_content
+
+    client, engine, auth = session
+    path = client.post(API, json=TEXT, headers=auth).headers["location"]
+    fake = analyze_content("text", "Chào bạn")
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            [], 0, stdout=fake.model_dump_json().encode()
+        ),
+    )
+    assert flow.process_one(engine)
+    assert client.get(path + "/events", headers=auth).json()[-1]["error"] == "evidence_mismatch"
+    assert client.get(path + "/assessment", headers=auth).json() == {
+        "status": "failed",
+        "assessment": None,
+    }
+    assert not flow.process_one(engine)
+
+
+def test_legacy_result(session):
+    client, engine, auth = session
+    path = client.post(API, json=URL, headers=auth).headers["location"]
+    assert flow.process_one(engine)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE analysis_requests SET result=result-'assessment'"))
+    assert client.get(path + "/assessment", headers=auth).json() == {
+        "status": "completed",
+        "assessment": None,
+    }
+    assert client.get(path + "/result", headers=auth).json()["result"]["agent"] == "content-link-v1"

@@ -57,6 +57,15 @@ for (const [kind, content] of [
       assert.deepEqual(events.map((event) => event.status), ["queued", "running", "completed"]);
       const stored = await (await send(url + "/result", { headers })).json();
       assert.deepEqual(stored, { status: "completed", result: agent });
+      const evaluation = await (await send(url + "/assessment", { headers })).json();
+      assert.equal(evaluation.status, "completed");
+      assert.deepEqual(evaluation.assessment, {
+        version: "risk-experiment-v1",
+        state: "awaiting_calibration",
+        evidence_groups: kind === "text" ? 2 : 1,
+        score: null,
+        level: null,
+      });
       const signals = await send(url + "/text-signals", { headers });
       if (kind === "text") {
         assert.deepEqual(agent.findings.map((item) => item.code), ["credential_request", "plain_http"]);
@@ -93,5 +102,6 @@ for (const [kind, content] of [
     assert.equal((await send(url + "/content-signals", { headers })).status, 404);
     assert.equal((await send(url + "/events", { headers })).status, 404);
     assert.equal((await send(url + "/result", { headers })).status, 404);
+    assert.equal((await send(url + "/assessment", { headers })).status, 404);
   });
 }
