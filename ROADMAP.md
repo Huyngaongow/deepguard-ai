@@ -12,7 +12,7 @@ Mỗi giai đoạn kết thúc bằng kiểm tra diff, test, cập nhật tài l
    - **2.5 Orchestrator** · Worker PostgreSQL xử lý text và URL, lưu sự kiện và tín hiệu. Kiểm tra tranh chấp, timeout, thử lại, phục hồi khi mất worker, lỗi agent, gửi lại, hết hạn và xóa khi đang xử lý.
    - **2.6 Kiểm chứng và tính điểm** · Đối chiếu quy tắc, loại trùng và từ chối bằng chứng mâu thuẫn. Thử ngưỡng trên bộ tổng hợp tách nhóm. Kiểm tra API không lộ chỉ số. Cần dữ liệu Việt độc lập để hiệu chỉnh trước công bố.
    - **2.7 Báo cáo** · JSON và TXT tiếng Việt cùng nguồn bằng chứng, vị trí và khuyến nghị. Kiểm tra quyền phiên, hết hạn, dữ liệu thiếu, kết quả một phần và lỗi. Không hiển thị điểm thử nghiệm.
-   - **2.8 Analysis Center** · Đã triển khai nhập văn bản hoặc URL, theo dõi trạng thái thật, đọc bằng chứng và giới hạn, tải TXT, xóa. Chờ kiểm thử trình duyệt, bố cục di động, sáng/tối và bàn phím.
+   - **2.8 Analysis Center** · Đã triển khai nhập văn bản hoặc URL, theo dõi trạng thái thật, đọc bằng chứng và giới hạn, tải TXT, xóa. Đạt kiểm thử Edge trên desktop và màn hình di động mô phỏng, gồm sáng/tối và bàn phím.
    - **2.9 OCR/QR** · Kiểm tra ảnh đầu vào và giới hạn tài nguyên, đọc chữ Việt và giải mã QR, chuyển kết quả sang luồng phân tích, không mở đích. Thử ảnh lỗi và xóa dữ liệu.
    - **2.10 Đánh giá toàn tuyến** · Kiểm tra bốn loại đầu vào đến báo cáo và xóa, ghi nhận lỗi, độ trễ và giới hạn trên dữ liệu được phép sử dụng.
 3. **Multimodal AI** · P1. Worker cô lập chạy ảnh, tiếng và video. Kiểm tra file hỏng, ảnh chỉnh sửa thường, giọng tổng hợp, video chất lượng thấp. Model card, quyền dữ liệu, đo sai số từng loại và RAM/VRAM, có thể từ chối kết luận.
