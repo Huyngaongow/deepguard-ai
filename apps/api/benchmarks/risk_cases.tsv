@@ -1,0 +1,35 @@
+split	group	kind	target	content
+dev	registration	text	abstain	Ngày mai lớp mình học lúc tám giờ.
+dev	registration	text	abstain	Không gửi mã OTP cho người lạ.
+dev	help	url	low	http://help.example.invalid/guide
+dev	help	url	low	https://192.0.2.15/help
+dev	help	url	suspicious	http://help.example.invalid/?next=//other.invalid
+dev	recruit	text	high	Tuyển CTV, nạp tiền để nhận đơn.
+dev	recruit	text	high	Nộp phí để nhận việc, chuyển khoản ngay!
+dev	recruit	text	abstain	Tuyển nhân viên không cần đặt cọc.
+dev	invest	text	suspicious	Quỹ mới cam kết lợi nhuận hằng tháng.
+dev	invest	text	very_high	Đầu tư không rủi ro. Chuyển tiền gấp vào quỹ.
+dev	account	text	suspicious	Tài khoản của bạn sẽ bị khóa.
+dev	account	text	high	Hãy đọc mã xác minh cho tôi.
+dev	account	text	very_high	Tài khoản sắp bị khóa. Cung cấp mật khẩu.
+dev	brand	url	high	https://bidv-secure.example.invalid/
+dev	brand	url	abstain	https://example.invalid/information
+dev	brand	text	very_high	Chuyển tiền ngay tại https://bidv.example.invalid/
+check	notice	text	abstain	Đừng chia sẻ mật khẩu với bất kỳ ai.
+check	notice	text	abstain	Lịch thanh toán ngày mai đã được xác nhận.
+check	notice	text	abstain	Cảnh báo: kẻ gian yêu cầu gửi OTP qua điện thoại.
+check	notice	text	abstain	Hãy đọc kỹ quy định. Ví dụ minh họa: chuyển tiền gấp.
+check	family	text	suspicious	Con ơi chuyển khoản giúp mẹ ngay!
+check	family	text	high	Mẹ nhờ con mua thẻ cào, chụp mã gửi mẹ trong hai phút.
+check	family	text	very_high	Chuyen tien gap. Gui OTP cho toi.
+check	family	text	high	Chuyển tiền ngay qua đường dẫn http://example.invalid/t
+check	refund	text	high	Gửi mã O.T.P để hoàn phí.
+check	refund	text	very_high	Tôi là nhân viên ngân hàng, gửi mã xác thực để hoàn tiền.
+check	refund	text	abstain	Không chia sẻ OTP. Xem chi tiết https://a..b.invalid
+check	catalog	url	low	http://catalog.invalid/a
+check	catalog	url	low	https://catalog.invalid/?redirect_uri=https%3A%2F%2Fother.invalid
+check	catalog	url	suspicious	https://[2001:db8::2]/?url=//outside.invalid
+check	catalog	url	abstain	https://catalog.invalid/no-redirect
+check	lookalike	url	high	https://vіetcombank.invalid/hoan-tien
+check	lookalike	text	very_high	Gửi OTP qua https://vietc0mbank.invalid/
+check	lookalike	url	high	https://vietcombank-online.example.invalid/
