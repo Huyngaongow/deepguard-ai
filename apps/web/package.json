@@ -8,7 +8,8 @@
     "start": "next start -H 127.0.0.1",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --test status.test.mts"
+    "test": "node --test status.test.mts analysis.test.mts",
+    "test:browser": "node --test browser.mjs"
   },
   "dependencies": {
     "next": "16.5.3",
@@ -21,6 +22,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10.17.0",
+    "playwright-core": "1.66.1",
     "prettier": "^3",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.77.0"
