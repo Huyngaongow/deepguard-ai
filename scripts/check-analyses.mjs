@@ -6,7 +6,7 @@ const endpoint = "http://127.0.0.1:8000/api/v1/analyses";
 
 for (const [kind, content] of [
   ["text", "🔎 Hãy gửi mã OTP cho tôi."],
-  ["url", "https://example.invalid/kiem-tra"],
+  ["url", "https://example.invalid/kiem-tra?next=https%3A%2F%2Fother.invalid"],
 ]) {
   test(`submit, retry, read and delete ${kind}`, async () => {
     const authorization = "Bearer " + randomBytes(32).toString("hex");
@@ -44,10 +44,20 @@ for (const [kind, content] of [
         assert.equal(Array.from(content).slice(signal.start, signal.end).join(""), "gửi mã OTP");
       } else {
         assert.equal(signals.status, 404);
+        const inspection = await send(url + "/url-signals", { headers });
+        assert.equal(inspection.status, 200);
+        const report = await inspection.json();
+        assert.equal(report.source, "url-rules-v1");
+        assert.equal(report.outcome, "signals_found");
+        const [signal] = report.signals;
+        assert.equal(signal.code, "external_target");
+        assert.equal(content.slice(signal.start, signal.end), "next");
+        assert.equal(JSON.stringify(report).includes("other.invalid"), false);
       }
     } finally {
       assert.equal((await send(url, { method: "DELETE", headers })).status, 204);
     }
     assert.equal((await send(url, { headers })).status, 404);
+    assert.equal((await send(url + "/" + kind + "-signals", { headers })).status, 404);
   });
 }

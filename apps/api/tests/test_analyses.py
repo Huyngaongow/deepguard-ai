@@ -217,3 +217,31 @@ def test_signal_scope(store, body):
     else:
         assert response.json()["outcome"] == "insufficient_evidence"
         assert response.json()["signals"] == []
+        assert client.get(path + "/url-signals", headers=key).status_code == 404
+
+
+def test_url_signals_are_private(store, caplog):
+    caplog.set_level("INFO", logger="uvicorn.error")
+    client, engine = store
+    key = headers()
+    body = {"kind": "url", "content": "http://bidv.example.invalid/?token=private-test-value"}
+    receipt = client.post(PATH, headers=key, json=body)
+    path = receipt.headers["location"]
+    url = path + "/url-signals"
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=headers()).status_code == 404
+    response = client.get(url, headers=key)
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    assert [s["code"] for s in response.json()["signals"]] == ["plain_http", "brand_mismatch"]
+    assert client.get(path, headers=key).json() == receipt.json()
+    assert "private-test-value" not in response.text + caplog.text
+    assert "bidv.example.invalid" not in response.text + caplog.text
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE analysis_requests SET created_at=now()-interval '1 hour', "
+                "expires_at=now()-interval '1 minute' WHERE id=:id"
+            ),
+            {"id": receipt.json()["id"]},
+        )
+    assert client.get(url, headers=key).status_code == 404
