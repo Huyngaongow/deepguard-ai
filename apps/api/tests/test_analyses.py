@@ -1,18 +1,15 @@
-import os
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import text
 
 from deepguard.analyses import purge
-from deepguard.db import Settings, database
+from deepguard.db import Settings
 from deepguard.main import create_app
 
 PATH = "/api/v1/analyses"
@@ -28,33 +25,6 @@ def headers():
 def offline():
     with TestClient(create_app(Settings(database_url=SecretStr("")))) as client:
         yield client
-
-
-@pytest.fixture(scope="module")
-def store():
-    url = os.getenv("TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("Requires isolated PostgreSQL")
-    engine = database(Settings(database_url=SecretStr(url)))
-    assert engine is not None
-    with engine.connect() as conn:
-        assert conn.scalar(text("select current_database()")) == "deepguard_test"
-        assert not conn.scalar(
-            text(
-                "select count(*) from pg_tables where schemaname='public' "
-                "and tablename <> 'alembic_version'"
-            )
-        )
-    with pytest.MonkeyPatch.context() as env:
-        env.setenv("DATABASE_URL", url)
-        cfg = Config("alembic.ini")
-        command.upgrade(cfg, "head")
-        try:
-            with TestClient(create_app()) as client:
-                yield client, engine
-        finally:
-            command.downgrade(cfg, "base")
-            engine.dispose()
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 const endpoint = "http://127.0.0.1:8000/api/v1/analyses";
 
@@ -31,8 +32,9 @@ for (const [kind, content] of [
       assert.equal(receipt.kind, kind);
       assert.equal(receipt.status, "queued");
       assert.equal("content" in receipt, false);
-      assert.deepEqual(await (await send(endpoint, submission)).json(), receipt);
-      assert.deepEqual(await (await send(url, { headers })).json(), receipt);
+      const retry = await (await send(endpoint, submission)).json();
+      assert.equal(retry.id, receipt.id);
+      assert.equal(retry.expires_at, receipt.expires_at);
       assert.equal((await send(url)).status, 401);
       const combined = await send(url + "/content-signals", { headers });
       assert.equal(combined.status, 200);
@@ -41,6 +43,20 @@ for (const [kind, content] of [
       assert.equal(agent.links_checked, 1);
       assert.equal(agent.coverage, "complete");
       assert.equal(JSON.stringify(agent).includes("example.invalid"), false);
+      const deadline = Date.now() + 20000;
+      let current;
+      do {
+        current = await (await send(url, { headers })).json();
+        assert.equal(current.id, receipt.id);
+        if (current.status === "completed") break;
+        assert.ok(["queued", "running"].includes(current.status));
+        await sleep(500);
+      } while (Date.now() < deadline);
+      assert.equal(current.status, "completed", "Check the background worker");
+      const events = await (await send(url + "/events", { headers })).json();
+      assert.deepEqual(events.map((event) => event.status), ["queued", "running", "completed"]);
+      const stored = await (await send(url + "/result", { headers })).json();
+      assert.deepEqual(stored, { status: "completed", result: agent });
       const signals = await send(url + "/text-signals", { headers });
       if (kind === "text") {
         assert.deepEqual(agent.findings.map((item) => item.code), ["credential_request", "plain_http"]);
@@ -75,5 +91,7 @@ for (const [kind, content] of [
     assert.equal((await send(url, { headers })).status, 404);
     assert.equal((await send(url + "/" + kind + "-signals", { headers })).status, 404);
     assert.equal((await send(url + "/content-signals", { headers })).status, 404);
+    assert.equal((await send(url + "/events", { headers })).status, 404);
+    assert.equal((await send(url + "/result", { headers })).status, 404);
   });
 }
