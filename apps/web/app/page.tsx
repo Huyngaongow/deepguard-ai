@@ -1,76 +1,63 @@
 import { probe } from "./status";
+import Center, { Theme } from "./center";
+import { Icon, Shield } from "./icons";
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const [live, ready] = await Promise.all([probe("/health"), probe("/ready")]);
   return (
-    <main>
+    <>
       <header>
-        <svg
-          width="34"
-          height="40"
-          viewBox="0 0 34 40"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          aria-hidden="true"
-        >
-          <path d="M17 2 32 8v10q0 12-15 20Q2 30 2 18V8Z" />
-          <path d="m9 19 6 6 10-12" />
-        </svg>
-        DeepGuard AI <small>AI Tin Ai</small>
-      </header>
-      <section>
-        <div>
-          <strong>AN TOÀN TRỰC TUYẾN</strong>
-          <h1>
-            Kiểm chứng
-            <br />
-            trước khi tin<span>.</span>
-          </h1>
-          <p>
-            DeepGuard AI đang được phát triển để giúp bạn nhận biết tin nhắn lừa
-            đảo, liên kết đáng ngờ và nội dung giả mạo.
-          </p>
-          <a href="#safety">Xem cách tự kiểm tra ↓</a>
+        <div className="wrap row">
+          <div className="brand">
+            <Icon name="shield" />
+            DeepGuard <span>AI</span>
+          </div>
+          <a href="#safety">Hướng dẫn an toàn</a>
+          <Theme />
         </div>
-        <article aria-labelledby="status">
-          <strong>FOUNDATION · 01</strong>
-          <h2 id="status">Trạng thái hệ thống</h2>
-          <dl>
+      </header>
+      <main>
+        <div className="hero">
+          <div className="wrap row">
             <div>
-              <dt>Máy chủ API</dt>
-              <dd className={live ? "ok" : ""}>
-                {live ? "Đã kết nối" : "Mất kết nối"}
-              </dd>
+              <h1>
+                Kiểm chứng
+                <br />
+                <span>trước khi tin.</span>
+              </h1>
+              <p>
+                Nhận biết dấu hiệu lừa đảo trong tin nhắn và liên kết. Xem bằng
+                chứng và cách xử lý tiếp theo.
+              </p>
             </div>
-            <div>
-              <dt>Cơ sở dữ liệu</dt>
-              <dd className={ready ? "ok" : ""}>
-                {ready ? "Sẵn sàng" : live ? "Chưa sẵn sàng" : "Chưa xác định"}
-              </dd>
-            </div>
-          </dl>
-          <form action="/" method="get">
-            <button>Kiểm tra lại kết nối</button>
-          </form>
-          <p>
-            Chức năng phân tích chưa mở. Trang này chưa nhận tin nhắn hay tệp
-            của bạn.
-          </p>
-        </article>
-      </section>
-      <aside id="safety">
-        <h2>Khi nhận được yêu cầu chuyển tiền</h2>
-        <ol>
-          <li>Dừng lại nếu người gửi thúc ép bạn hành động ngay.</li>
-          <li>Gọi lại bằng số bạn đã lưu hoặc số trên ứng dụng chính thức.</li>
-          <li>
-            Giữ kín mật khẩu và mã OTP, kể cả khi người hỏi tự xưng là nhân viên
-            ngân hàng.
-          </li>
-        </ol>
-      </aside>
-    </main>
+            <Shield />
+          </div>
+        </div>
+        <div className="wrap">
+          <Center />
+          <aside id="safety">
+            <h2>Khi có người yêu cầu chuyển tiền</h2>
+            <ol>
+              {[
+                "Dừng lại nếu người gửi thúc ép bạn hành động ngay.",
+                "Gọi lại bằng số đã lưu hoặc số trên ứng dụng chính thức.",
+                "Giữ kín mật khẩu và mã OTP, kể cả khi người hỏi tự xưng là nhân viên ngân hàng.",
+              ].map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ol>
+          </aside>
+        </div>
+      </main>
+      <footer className="wrap row">
+        <strong>DeepGuard AI · AI Tin Ai</strong>
+        <span>API · {live ? "Đã kết nối" : "Mất kết nối"}</span>
+        <span>
+          Cơ sở dữ liệu ·{" "}
+          {ready ? "Sẵn sàng" : live ? "Chưa sẵn sàng" : "Chưa xác định"}
+        </span>
+      </footer>
+    </>
   );
 }

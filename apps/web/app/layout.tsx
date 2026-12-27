@@ -1,7 +1,8 @@
 import "./styles.css";
 export const metadata = {
   title: "DeepGuard AI · Kiểm chứng trước khi tin",
-  description: "Trạng thái hệ thống DeepGuard AI của đội AI Tin Ai.",
+  description:
+    "Kiểm tra dấu hiệu lừa đảo trong tin nhắn và liên kết cùng DeepGuard AI.",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
