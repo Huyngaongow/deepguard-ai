@@ -1,0 +1,167 @@
+import asyncio
+import logging
+import re
+from datetime import datetime
+from hashlib import sha256
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import UUID4, BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from sqlalchemy import Engine, text
+from sqlalchemy.exc import SQLAlchemyError
+
+
+class Submission(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["text", "url"]
+    content: str = Field(min_length=1, max_length=10000)
+
+    @model_validator(mode="after")
+    def validate_content(self) -> Self:
+        value = self.content
+        if not value.strip() or "\x00" in value:
+            raise ValueError("Invalid content")
+        if self.kind == "url":
+            if not re.match(r"(?i)^https?://[^/?#]+", value) or re.search(
+                r"[\s\\\x00-\x1f\x7f]", value
+            ):
+                raise ValueError("Invalid URL")
+            url = HttpUrl(value)
+            if url.username is not None or url.password is not None:
+                raise ValueError("Credentials are not accepted")
+        return self
+
+
+class Receipt(BaseModel):
+    id: UUID
+    kind: Literal["text", "url"]
+    status: Literal["queued", "running", "completed", "failed", "cancelled"]
+    created_at: datetime
+    expires_at: datetime
+
+
+class Error(BaseModel):
+    code: str
+    message: str
+    request_id: str
+
+
+router = APIRouter(
+    prefix="/api/v1/analyses",
+    tags=["analyses"],
+    responses={n: {"model": Error} for n in (400, 401, 404, 409, 413, 415, 422, 429, 503)},
+)
+
+
+def owner(
+    auth: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))],
+) -> bytes:
+    if auth is None or not re.fullmatch("[0-9a-f]{64}", auth.credentials):
+        raise HTTPException(401, headers={"WWW-Authenticate": "Bearer"})
+    return sha256(auth.credentials.encode()).digest()
+
+
+def require_db(request: Request) -> Engine:
+    if request.app.state.engine is None:
+        raise HTTPException(503)
+    return request.app.state.engine
+
+
+Owner = Annotated[bytes, Depends(owner)]
+Database = Annotated[Engine, Depends(require_db)]
+FIELDS = "id, kind, status, created_at, expires_at"
+OWNED = "id=:id AND owner_hash=:owner AND expires_at > statement_timestamp()"
+
+
+@router.post("", status_code=202)
+def submit(
+    body: Submission,
+    response: Response,
+    db: Database,
+    identity: Owner,
+    idempotency_key: Annotated[UUID4, Header()],
+) -> Receipt:
+    params = {"owner": identity, "key": idempotency_key, "content": body.content, "kind": body.kind}
+    with db.begin() as conn:
+        row = (
+            conn.execute(
+                text(f"""
+            INSERT INTO analysis_requests(owner_hash,retry_key,kind,content,expires_at)
+            VALUES (:owner,:key,:kind,:content,now()+interval '15 minutes')
+            ON CONFLICT (owner_hash,retry_key) DO UPDATE
+            SET kind=excluded.kind, content=excluded.content, id=gen_random_uuid(),
+                created_at=now(), expires_at=excluded.expires_at, status='queued'
+            WHERE analysis_requests.expires_at <= now()
+            RETURNING {FIELDS}
+        """),
+                params,
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            row = (
+                conn.execute(
+                    text(f"""
+                SELECT {FIELDS} FROM analysis_requests
+                WHERE owner_hash=:owner AND retry_key=:key AND kind=:kind AND content=:content
+                AND expires_at > statement_timestamp()
+            """),
+                    params,
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                raise HTTPException(409)
+    result = Receipt.model_validate(row)
+    response.headers["Location"] = f"{router.prefix}/{result.id}"
+    return result
+
+
+@router.get("/{request_id}")
+def read(request_id: UUID, db: Database, identity: Owner) -> Receipt:
+    with db.connect() as conn:
+        row = (
+            conn.execute(
+                text(f"SELECT {FIELDS} FROM analysis_requests WHERE {OWNED}"),
+                {"id": request_id, "owner": identity},
+            )
+            .mappings()
+            .first()
+        )
+    if row is None:
+        raise HTTPException(404)
+    return Receipt.model_validate(row)
+
+
+@router.delete("/{request_id}", status_code=204)
+def delete(request_id: UUID, db: Database, identity: Owner) -> Response:
+    with db.begin() as conn:
+        count = conn.execute(
+            text(f"DELETE FROM analysis_requests WHERE {OWNED}"),
+            {"id": request_id, "owner": identity},
+        ).rowcount
+    if not count:
+        raise HTTPException(404)
+    return Response(status_code=204)
+
+
+def purge(engine: Engine) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "DELETE FROM analysis_requests WHERE owner_hash IS NOT NULL AND expires_at <= now()"
+            )
+        )
+
+
+async def cleanup(engine: Engine) -> None:
+    while True:
+        try:
+            await asyncio.to_thread(purge, engine)
+        except SQLAlchemyError:
+            logging.getLogger("uvicorn.error").warning("Expiry cleanup unavailable")
+        await asyncio.sleep(60)
