@@ -13,6 +13,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from .content_agent import ContentSignals, analyze_content
+from .risk import Assessment
 from .text_signals import TextSignals, analyze_text
 from .url_signals import UrlSignals, analyze_url, parse_url
 
@@ -47,12 +48,17 @@ class WorkflowEvent(BaseModel):
     at: datetime
     status: Status
     attempt: int
-    error: Literal["lease_expired", "timeout", "agent_error"] | None = None
+    error: Literal["lease_expired", "timeout", "agent_error", "evidence_mismatch"] | None = None
 
 
 class WorkflowResult(BaseModel):
     status: Status
     result: ContentSignals | None
+
+
+class WorkflowAssessment(BaseModel):
+    status: Status
+    assessment: Assessment | None
 
 
 class Error(BaseModel):
@@ -172,7 +178,10 @@ def workflow_result(request_id: UUID, db: Database, identity: Owner) -> Workflow
     with db.connect() as conn:
         row = (
             conn.execute(
-                text(f"SELECT status, result FROM analysis_requests WHERE {OWNED}"),
+                text(
+                    f"SELECT status, result - 'assessment' AS result "
+                    f"FROM analysis_requests WHERE {OWNED}"
+                ),
                 {"id": request_id, "owner": identity},
             )
             .mappings()
@@ -181,6 +190,29 @@ def workflow_result(request_id: UUID, db: Database, identity: Owner) -> Workflow
     if row is None:
         raise HTTPException(404)
     return WorkflowResult.model_validate(row)
+
+
+@router.get("/{request_id}/assessment")
+def assessment(request_id: UUID, db: Database, identity: Owner) -> WorkflowAssessment:
+    """Read verification coverage without publishing experimental scores."""
+    with db.connect() as conn:
+        row = conn.execute(
+            text(f"""
+                SELECT status, result->'assessment'->>'version' AS version,
+                       result->'assessment'->>'state' AS state,
+                       result->'assessment'->>'evidence_groups' AS evidence_groups
+                FROM analysis_requests WHERE {OWNED}
+            """),
+            {"id": request_id, "owner": identity},
+        ).one_or_none()
+    if row is None:
+        raise HTTPException(404)
+    public = None
+    if row.status == "completed" and row.version is not None:
+        public = Assessment(
+            version=row.version, state=row.state, evidence_groups=row.evidence_groups
+        )
+    return WorkflowAssessment(status=row.status, assessment=public)
 
 
 def owned_content(

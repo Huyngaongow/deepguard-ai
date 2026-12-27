@@ -11,6 +11,8 @@ from uuid import UUID
 from sqlalchemy import Engine, text
 
 from .content_agent import ContentSignals
+from .evidence import EvidenceMismatch
+from .risk import VerifiedResult, assess
 
 MAX_ATTEMPTS = 3
 TIMEOUT_SECONDS = 10
@@ -66,8 +68,8 @@ def finish(
     engine: Engine,
     job: Job,
     *,
-    result: ContentSignals | None = None,
-    error: Literal["timeout", "agent_error"] | None = None,
+    result: VerifiedResult | None = None,
+    error: Literal["timeout", "agent_error", "evidence_mismatch"] | None = None,
 ) -> bool:
     """A deleted, expired or superseded attempt cannot publish anything."""
     if (result is None) == (error is None):
@@ -96,7 +98,7 @@ def finish(
         return changed.rowcount == 1
 
 
-def run_agent(job: Job) -> ContentSignals:
+def run_agent(job: Job) -> VerifiedResult:
     """Run only the fixed local tool, passing the private payload via stdin."""
     env = {
         key: os.environ[key] for key in ("SYSTEMROOT", "PATH", "TEMP", "TMP") if key in os.environ
@@ -110,7 +112,8 @@ def run_agent(job: Job) -> ContentSignals:
         timeout=TIMEOUT_SECONDS,
         check=True,
     )
-    return ContentSignals.model_validate_json(proc.stdout)
+    claimed = ContentSignals.model_validate_json(proc.stdout, strict=True)
+    return assess(job.kind, job.content, claimed)
 
 
 def process_one(engine: Engine) -> bool:
@@ -121,6 +124,8 @@ def process_one(engine: Engine) -> bool:
         result = run_agent(job)
     except subprocess.TimeoutExpired:
         finish(engine, job, error="timeout")
+    except EvidenceMismatch:
+        finish(engine, job, error="evidence_mismatch")
     except (ValueError, OSError, subprocess.CalledProcessError):
         finish(engine, job, error="agent_error")
     else:
