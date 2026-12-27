@@ -1,6 +1,20 @@
 # Tiến độ · 27/12/2026
 
-**Foundation đã triển khai cục bộ, chờ chủ dự án duyệt.** Chưa bắt đầu MVP. Xuất phát từ main chỉ có README, origin vuminhson87/deepguard-ai. Không thay đổi lịch sử hay index Git.
+**MVP 2.1 đã triển khai local, chờ duyệt.** Foundation đã commit. Khi bắt đầu 2.1, các tệp Docker 1.1 còn trong working tree. Không stage hay commit thay chủ dự án.
+
+## Milestone 2.1 · 27/12/2026
+
+- Migration 0002 và kiểm tra readiness, API POST/GET/DELETE cho text và url. Mã phiên khách, khóa gửi lại, TTL thử nghiệm 15 phút, dọn hết hạn, giới hạn dung lượng và tần suất, lỗi có mã truy vết. Không tải URL hoặc trả lại nội dung.
+- Ruff check và format đạt. Pytest 15/15 trên PostgreSQL tạm, có nâng/hạ schema, kiểm tra sai phiên, gửi đồng thời, xung đột, TTL, xóa và xử lý lỗi. Smoke local qua trước/sau migration. Cảnh báo dọn dữ liệu lúc chưa có schema là dự kiến. Lần pytest riêng trong sandbox bị treo đã dừng, bộ đầy đủ chạy thành công bên ngoài sandbox.
+- Compose nâng lên 0002, migration thoát 0. Node HTTP 4/4 qua với scripts/check-compose.mjs và scripts/check-analyses.mjs. Đã thử xóa các yêu cầu tổng hợp. Test TTL điều chỉnh thời điểm trong DB tạm và gọi hàm dọn, chưa đo bằng cách chờ đủ 15 phút.
+- Chỉ dùng dữ liệu thử. Chưa có xác thực tài khoản, mã hóa nội dung lưu trong DB, worker, báo cáo hay giao diện nhập. Tiếp theo là 2.2 phân tích văn bản Việt sau khi chủ dự án xác nhận.
+
+## Milestone 1.1 · 27/12/2026
+
+- Docker Desktop Linux, Engine 29.10.2, Compose 5.8.1. Thêm Dockerfile và .dockerignore riêng cho web/API, compose.yaml, script kiểm thử HTTP. Không thay đổi schema hay lockfile.
+- Compose config và build đạt. PostgreSQL 17, API, web healthy. Alembic thoát 0. Web và API chạy UID thường. Role deepguard không có quyền superuser. DB không xuất bản cổng ra host.
+- Sau khi tạo lại toàn bộ container với volume cũ, system_identifier PostgreSQL giữ nguyên, revision vẫn là 0001. Hai bài test HTTP đều qua trước và sau khi tạo lại, gồm CSS, trang SSR và API. ESLint, typecheck, 2/2 Node test và build web trực tiếp đều đạt.
+- Chưa chạy lại pytest local trong mốc Docker. Không thay đổi mã Python. Mốc tiếp theo sau khi được duyệt là 2.1 Analysis API và database.
 
 ## Đã làm
 
@@ -24,6 +38,5 @@ Windows, Node 24.20.0, npm 11.19.0, Next 16.5.3, React 19.3.1, TypeScript 5.9.3.
 
 ## Còn lại
 
-- Chưa chạy GitHub Actions, E2E trình duyệt, kiểm tra trực quan đa thiết bị, accessibility, tải hay quét lỗ hổng Python. Docker chưa có trên PATH. Dockerfile/Compose, backup thực tế, quan sát và triển khai cần hoàn thiện theo §20 trước phát hành.
-- Chưa có endpoint nghiệp vụ, đăng nhập, nhận tệp, agent, inference, bộ dữ liệu, benchmark hoặc kết quả AI. Không mở public.
-- Sau khi được duyệt, bắt đầu giai đoạn 2 bằng hợp đồng /api/v1/analyses cho văn bản và URL, quyền sở hữu, TTL, hạn mức, bằng chứng và ca không đủ dữ kiện. Sau đó mở rộng OCR/QR theo ROADMAP.md. Chốt chính sách lưu và nguồn dữ liệu trước khi nhận dữ liệu thật.
+- Chưa chạy GitHub Actions, E2E trình duyệt, kiểm tra trực quan đa thiết bị, accessibility, tải hay quét lỗ hổng Python. Backup thực tế, quan sát và triển khai cần hoàn thiện theo §20 trước phát hành.
+- Chưa có đăng nhập, nhận tệp, agent, inference, bộ dữ liệu, benchmark hoặc kết quả AI. Không mở public. Chốt chính sách lưu và nguồn dữ liệu trước khi nhận dữ liệu thật.

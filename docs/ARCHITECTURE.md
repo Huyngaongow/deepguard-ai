@@ -30,6 +30,24 @@ Nét đứt là thiết kế tương lai. Web chỉ gọi hai đường dẫn c�
 4. Đặc tả §8 cần kiểm chứng trước tính điểm nhưng §22 đặt agent chuyên trách ở giai đoạn 4. MVP đã kiểm tra nguồn và loại bằng chứng không hợp lệ bằng logic xác định. Giai đoạn 4 bổ sung agent đối chiếu đa nguồn. Khi thiếu căn cứ dùng score nullable và trạng thái chưa đủ thông tin, không gán 0. Điểm 0–100 không phải xác suất. Ngưỡng, tập đánh giá Việt, thời hạn lưu và ngân sách chưa được duyệt.
 5. Chưa cần broker, vector DB, LLM hoặc GPU cho Foundation. MVP chọn polling trước, chuyển SSE nếu cần độ trễ thấp hơn. Đánh giá LangGraph theo khả năng phục hồi và chi phí so với state machine có kiểu. Redis/Celery cho việc dài, lưu ID công việc thay vì nội dung. Xử lý idempotent, giới hạn retry, timeout, phân biệt thất bại với không phát hiện rủi ro.
 
+## 1.1 · Docker local
+
+[Compose](https://docs.docker.com/compose/how-tos/startup-order/) chờ PostgreSQL nhận kết nối TCP, sau đó chạy Alembic bằng image xây từ cùng Dockerfile với API. API chỉ bắt đầu sau migration thành công. Web đợi /ready trả 200. Khi dịch vụ mất kết nối sau khởi động, web vẫn có thể hiển thị trạng thái lỗi. Healthcheck không tự khôi phục dịch vụ.
+
+Web dùng Next standalone trong Docker, giữ next start cho quy trình trực tiếp. Web gọi http://api:8000 qua mạng frontend. PostgreSQL chỉ tham gia mạng data nội bộ với API và migrate. Không ánh xạ cổng DB lên host. Dockerfile dùng build nhiều giai đoạn, lọc build context theo danh sách cho phép và chạy web/API bằng UID không phải root.
+
+Lúc tạo cụm mới, init script tạo role deepguard sở hữu DB riêng, không có quyền superuser. API và migrate cùng đọc mật khẩu ngẫu nhiên từ volume chỉ đọc, không đóng gói vào image. Tách quyền runtime và migration, quản lý bí mật tập trung và backup là điều kiện trước production. Không dùng dữ liệu thật trên stack local này.
+
+## 2.1 · Tiếp nhận trên máy phát triển
+
+Migration 0002 thêm owner_hash, retry_key và content vào analysis_requests. Dòng cũ chỉ có metadata vẫn hợp lệ và không thể được đọc qua API phiên khách. Readiness yêu cầu 0002. Hạ về 0001 làm mất nội dung và quyền phiên, chỉ thử trên DB tạm.
+
+- Client sinh bí mật 256 bit bằng bộ sinh ngẫu nhiên an toàn. Server lưu SHA-256 của token và truy vấn theo cả ID lẫn hash. Ai giữ token đều dùng được phiên, chưa xác minh danh tính. Không dùng cookie hay nhận token qua URL.
+- UNIQUE (owner_hash, retry_key) và ON CONFLICT tuần tự hóa các lần gửi lại trong PostgreSQL. Nội dung khác trả 409. Sau xóa hoặc hết hạn có thể dùng lại khóa để nhận ID mới. Khi thêm bảng con cần chuyển xử lý hết hạn sang xóa dây chuyền trước khi cấp ID mới.
+- Giới hạn chung mỗi tiến trình local trong 60 giây là 30 POST và 180 lượt còn lại trên nhóm analyses. Đọc có giới hạn trước khi parse JSON kể cả khi không có Content-Length. Trước khi phục vụ nhiều người cần hạn mức phân tán theo phiên và nguồn, cùng giới hạn ở proxy.
+- Chỉ thử bằng dữ liệu tổng hợp. Nội dung dạng rõ, TTL thử nghiệm 15 phút theo giờ DB. Truy vấn lọc hạn trực tiếp. Tác vụ dọn chạy khi mở API rồi mỗi 60 giây, thử lại nếu DB lỗi. DELETE xóa dòng logic, không đảm bảo xóa vật lý trong WAL hay backup. Phải chốt lưu trữ và bảo vệ dữ liệu trước thử nghiệm người thật.
+- queued là trạng thái lưu của yêu cầu. Chưa tự động chuyển trạng thái, phân tích hoặc gửi dữ liệu ngoài. Hợp đồng và mã thử ở README và scripts/check-analyses.mjs.
+
 ## Luồng mục tiêu (§7–11, §14)
 
 ~~~mermaid

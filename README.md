@@ -4,11 +4,42 @@
 
 An agentic, multimodal AI system for online scam detection, deepfake analysis, and identity fraud risk assessment.
 
-**Foundation** có trang chủ tiếng Việt, kiểm tra API và PostgreSQL. Chưa tiếp nhận nội dung, chạy agent hoặc chấm điểm. Chỉ dùng trên máy phát triển.
+**MVP 2.1** có API tiếp nhận văn bản và URL trên máy phát triển. Trang chủ hiện chỉ hiển thị trạng thái hệ thống. Chưa chạy agent, chấm điểm hoặc tạo báo cáo.
 
 [Đặc tả](docs/PROJECT_SPEC.md) · [Kiến trúc và ERD](docs/ARCHITECTURE.md) · [Lộ trình](ROADMAP.md) · [Tiến độ](PROGRESS.md) · [Quy tắc](AGENTS.md)
 
-## Chạy trên Windows với PowerShell
+## Chạy bằng Docker Desktop
+
+Dùng Linux containers với Docker Compose có hỗ trợ configs.content (2.23.1 trở lên). Mở terminal mới sau khi cài Docker. Tại thư mục gốc chạy
+
+~~~powershell
+docker compose up -d --build --wait --wait-timeout 120
+docker compose ps -a
+~~~
+
+Mở [DeepGuard AI](http://127.0.0.1:3000) và [kiểm tra DB](http://127.0.0.1:8000/ready). Web, API và DB cần báo healthy. Tác vụ migrate chạy Alembic một lần và thoát với mã 0. Nếu đã có server chạy trực tiếp trên cổng 3000 hoặc 8000, dừng server đó trước. Lần build đầu cần Internet để tải image và thư viện. Không cần cài PostgreSQL hay tạo .env trên host.
+
+Nếu có Node 24 trên máy, chạy `node --test scripts/check-compose.mjs` để kiểm tra API, trạng thái hiển thị trên web và CSS qua HTTP. Nếu khởi động lỗi, xem `docker compose logs --tail 50 db migrate api web` và kiểm tra Docker Desktop đang chạy.
+
+Để dừng và giữ dữ liệu, dùng `docker compose down`. Chạy lại lệnh up ở trên để khởi động. Hai volume pgdata và credentials lưu cụm PostgreSQL và mật khẩu ứng dụng tự sinh. Giữ chúng cùng nhau. Không dùng tùy chọn -v khi cần giữ dữ liệu. Người có quyền quản lý Docker trên máy có thể đọc volume. Cấu hình này chỉ dành cho phát triển local.
+
+## Thử API tiếp nhận trên máy local
+
+Khi /ready trả 200, chạy `node --test scripts/check-analyses.mjs` từ thư mục gốc với Node 24. Script tạo phiên ngẫu nhiên, gửi văn bản tổng hợp và URL .invalid, thử gửi lại, đọc trạng thái rồi xóa. Chỉ dùng dữ liệu thử nghiệm. Nội dung được lưu dạng rõ trong PostgreSQL tối đa 15 phút truy cập, sau đó chờ dọn. Khi API tắt, dữ liệu hết hạn vẫn còn trên đĩa đến khi tác vụ chạy lại.
+
+| Phương thức và đường dẫn | Kết quả |
+|---|---|
+| POST /api/v1/analyses | 202, Location và biên nhận gồm id, kind, status, created_at, expires_at |
+| GET /api/v1/analyses/{id} | 200 kèm biên nhận nếu đúng phiên và còn hạn |
+| DELETE /api/v1/analyses/{id} | 204 khi xóa thành công |
+
+Mỗi phiên dùng một mã bí mật ngẫu nhiên 32 byte do client tạo, mã hóa thành 64 ký tự hex thường và gửi trong `Authorization: Bearer <token>`. Giữ kín và dùng cùng token để đọc hoặc xóa. POST cần thêm `Idempotency-Key` dạng UUID v4 và `Content-Type: application/json`. Mẫu thân yêu cầu là `{"kind":"text","content":"Tin nhắn kiểm thử"}` hoặc `{"kind":"url","content":"https://example.invalid/"}`.
+
+Giới hạn 64 KiB mỗi JSON, tối đa 10.000 ký tự nội dung, URL HTTP(S) tối đa 2.083 ký tự và không có thông tin đăng nhập. Hệ thống không mở URL. Gửi lại cùng phiên, khóa và nội dung khi còn hạn trả về cùng ID. Đổi nội dung với khóa đó trả 409. Sai phiên, đã xóa và hết hạn đều trả 404 nếu token đúng định dạng. Lỗi trả code, message và request_id. Khi có 429, chờ theo Retry-After.
+
+Trạng thái hiện dừng ở queued. Chưa có worker xử lý. Khi nâng từ Foundation, chạy lại Compose với --build hoặc nâng Alembic lên head nếu chạy trực tiếp.
+
+## Chạy trực tiếp trên Windows với PowerShell
 
 Cần Python 3.12, Node 24 với npm và PostgreSQL 17 cho chức năng DB. Chạy từ thư mục gốc. Không cần GPU, Docker hay khóa API. Môi trường .tools đã có trên máy khởi tạo. Trên máy mới tạo một lần bằng hai lệnh sau.
 
