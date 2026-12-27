@@ -8,11 +8,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import UUID4, BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import UUID4, BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from .text_signals import TextSignals, analyze_text
+from .url_signals import UrlSignals, analyze_url, parse_url
 
 
 class Submission(BaseModel):
@@ -26,13 +27,7 @@ class Submission(BaseModel):
         if not value.strip() or "\x00" in value:
             raise ValueError("Invalid content")
         if self.kind == "url":
-            if not re.match(r"(?i)^https?://[^/?#]+", value) or re.search(
-                r"[\s\\\x00-\x1f\x7f]", value
-            ):
-                raise ValueError("Invalid URL")
-            url = HttpUrl(value)
-            if url.username is not None or url.password is not None:
-                raise ValueError("Credentials are not accepted")
+            parse_url(value)
         return self
 
 
@@ -139,17 +134,34 @@ def read(request_id: UUID, db: Database, identity: Owner) -> Receipt:
     return Receipt.model_validate(row)
 
 
-@router.get("/{request_id}/text-signals")
-def text_signals(request_id: UUID, db: Database, identity: Owner) -> TextSignals:
-    """Inspect a live text request without persisting findings or changing the job status."""
+def owned_content(
+    request_id: UUID, db: Engine, identity: bytes, kind: Literal["text", "url"]
+) -> str:
     with db.connect() as conn:
         content = conn.scalar(
-            text(f"SELECT content FROM analysis_requests WHERE {OWNED} AND kind='text'"),
-            {"id": request_id, "owner": identity},
+            text(f"SELECT content FROM analysis_requests WHERE {OWNED} AND kind=:kind"),
+            {"id": request_id, "owner": identity, "kind": kind},
         )
     if content is None:
         raise HTTPException(404)
-    return analyze_text(content)
+    return content
+
+
+@router.get("/{request_id}/text-signals")
+def text_signals(request_id: UUID, db: Database, identity: Owner) -> TextSignals:
+    """Inspect a live text request without persisting findings or changing the job status."""
+    return analyze_text(owned_content(request_id, db, identity, "text"))
+
+
+@router.get("/{request_id}/url-signals")
+def url_signals(request_id: UUID, db: Database, identity: Owner) -> UrlSignals:
+    """Inspect a URL locally without DNS, network requests or redirect traversal."""
+    content = owned_content(request_id, db, identity, "url")
+    try:
+        return analyze_url(content)
+    except ValueError:
+        # Older submissions may predate stricter host validation.
+        raise HTTPException(422) from None
 
 
 @router.delete("/{request_id}", status_code=204)
