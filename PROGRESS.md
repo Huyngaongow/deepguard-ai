@@ -1,6 +1,12 @@
 # Tiến độ · 27/12/2026
 
-**MVP 2.1 đã triển khai local, chờ duyệt.** Foundation đã commit. Khi bắt đầu 2.1, các tệp Docker 1.1 còn trong working tree. Không stage hay commit thay chủ dự án.
+**MVP 2.2 đã triển khai local, chờ duyệt.** Repo sạch tại c19a9ae trước mốc này.
+
+## Milestone 2.2 · 27/12/2026
+
+- GET /api/v1/analyses/{id}/text-signals kiểm tra đúng phiên, loại text và hạn truy cập. Sáu nhóm quy tắc vi-rules-v1 trả lý do và vị trí Unicode gốc. Không trả đoạn văn bản, không lưu kết quả, không thay schema hoặc dependency.
+- Ruff check và format đạt. 52/52 pytest trên PostgreSQL tạm, gồm 34 ca quy tắc tổng hợp. Smoke HTTP local qua trước và sau migration. Docker build đạt, ba dịch vụ healthy, 4/4 bài HTTP qua với scripts/check-compose.mjs và scripts/check-analyses.mjs.
+- Chưa đánh giá độ chính xác trên tập Việt độc lập. Quy tắc có thể nhầm ngữ cảnh. Không suy ra an toàn từ danh sách rỗng. Chưa tích hợp vào giao diện, worker hay tính điểm. Sau khi duyệt chuyển sang 2.3 phân tích URL cục bộ.
 
 ## Milestone 2.1 · 27/12/2026
 

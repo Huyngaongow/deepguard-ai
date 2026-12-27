@@ -4,7 +4,7 @@
 
 An agentic, multimodal AI system for online scam detection, deepfake analysis, and identity fraud risk assessment.
 
-**MVP 2.1** có API tiếp nhận văn bản và URL trên máy phát triển. Trang chủ hiện chỉ hiển thị trạng thái hệ thống. Chưa chạy agent, chấm điểm hoặc tạo báo cáo.
+**MVP 2.2** tiếp nhận văn bản và URL, tìm dấu hiệu đáng ngờ trong văn bản tiếng Việt bằng quy tắc cục bộ. Trang chủ chỉ hiển thị trạng thái hệ thống. Chưa chạy agent, chấm điểm hoặc tạo báo cáo.
 
 [Đặc tả](docs/PROJECT_SPEC.md) · [Kiến trúc và ERD](docs/ARCHITECTURE.md) · [Lộ trình](ROADMAP.md) · [Tiến độ](PROGRESS.md) · [Quy tắc](AGENTS.md)
 
@@ -31,13 +31,22 @@ Khi /ready trả 200, chạy `node --test scripts/check-analyses.mjs` từ thư 
 |---|---|
 | POST /api/v1/analyses | 202, Location và biên nhận gồm id, kind, status, created_at, expires_at |
 | GET /api/v1/analyses/{id} | 200 kèm biên nhận nếu đúng phiên và còn hạn |
+| GET /api/v1/analyses/{id}/text-signals | 200 với tín hiệu văn bản. URL, sai phiên hoặc hết hạn trả 404 |
 | DELETE /api/v1/analyses/{id} | 204 khi xóa thành công |
 
 Mỗi phiên dùng một mã bí mật ngẫu nhiên 32 byte do client tạo, mã hóa thành 64 ký tự hex thường và gửi trong `Authorization: Bearer <token>`. Giữ kín và dùng cùng token để đọc hoặc xóa. POST cần thêm `Idempotency-Key` dạng UUID v4 và `Content-Type: application/json`. Mẫu thân yêu cầu là `{"kind":"text","content":"Tin nhắn kiểm thử"}` hoặc `{"kind":"url","content":"https://example.invalid/"}`.
 
 Giới hạn 64 KiB mỗi JSON, tối đa 10.000 ký tự nội dung, URL HTTP(S) tối đa 2.083 ký tự và không có thông tin đăng nhập. Hệ thống không mở URL. Gửi lại cùng phiên, khóa và nội dung khi còn hạn trả về cùng ID. Đổi nội dung với khóa đó trả 409. Sai phiên, đã xóa và hết hạn đều trả 404 nếu token đúng định dạng. Lỗi trả code, message và request_id. Khi có 429, chờ theo Retry-After.
 
-Trạng thái hiện dừng ở queued. Chưa có worker xử lý. Khi nâng từ Foundation, chạy lại Compose với --build hoặc nâng Alembic lên head nếu chạy trực tiếp.
+### Đọc tín hiệu văn bản
+
+Sau POST loại text, thêm `/text-signals` vào đường dẫn Location, dùng GET với cùng Authorization. Script `node --test scripts/check-analyses.mjs` minh họa trọn vòng đời kể cả đọc tín hiệu và xóa. Không gửi dữ liệu cá nhân.
+
+Kết quả có source là vi-rules-v1. Mỗi phần tử signals có code, reason và vị trí [start, end) theo điểm mã Unicode của văn bản gốc. Dùng `Array.from(content).slice(start, end).join("")` trong JavaScript để lấy đúng đoạn khi có emoji. API không trả lại đoạn văn bản hay OTP.
+
+Ví dụ với “Hãy gửi mã OTP cho tôi.”, quy tắc credential_request đánh dấu “gửi mã OTP”. signals_found chỉ cho biết có cụm từ phù hợp. insufficient_evidence nghĩa là chưa đủ dữ kiện, không xác nhận an toàn. Quy tắc có thể hiểu sai trích dẫn, phủ định và cách viết mới.
+
+GET tính tín hiệu tại chỗ, không đổi trạng thái queued của luồng phân tích đầy đủ. Chưa có worker xử lý. Khi nâng từ Foundation, chạy lại Compose với --build hoặc nâng Alembic lên head nếu chạy trực tiếp.
 
 ## Chạy trực tiếp trên Windows với PowerShell
 

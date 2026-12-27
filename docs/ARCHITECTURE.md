@@ -48,6 +48,23 @@ Migration 0002 thêm owner_hash, retry_key và content vào analysis_requests. D
 - Chỉ thử bằng dữ liệu tổng hợp. Nội dung dạng rõ, TTL thử nghiệm 15 phút theo giờ DB. Truy vấn lọc hạn trực tiếp. Tác vụ dọn chạy khi mở API rồi mỗi 60 giây, thử lại nếu DB lỗi. DELETE xóa dòng logic, không đảm bảo xóa vật lý trong WAL hay backup. Phải chốt lưu trữ và bảo vệ dữ liệu trước thử nghiệm người thật.
 - queued là trạng thái lưu của yêu cầu. Chưa tự động chuyển trạng thái, phân tích hoặc gửi dữ liệu ngoài. Hợp đồng và mã thử ở README và scripts/check-analyses.mjs.
 
+## 2.2 · Tín hiệu văn bản Việt
+
+GET /api/v1/analyses/{id}/text-signals lọc ID, hash phiên, loại text và TTL trong cùng truy vấn. Đóng kết nối trước khi chạy hàm thuần analyze_text. Không lưu thêm bản sao hoặc bằng chứng. Biên nhận và trạng thái công việc vẫn giữ nguyên. Giới hạn 10.000 ký tự cho phép thử đồng bộ trước khi tích hợp orchestrator.
+
+vi-rules-v1 dùng casefold, NFKD, quy đổi đ, bỏ dấu kết hợp và ký tự định dạng, gộp khoảng trắng. Mỗi vị trí chuẩn hóa ánh xạ về văn bản gốc. Chỉ trả lần khớp hợp lệ đầu tiên cho mỗi nhóm, sắp theo vị trí. Không đưa nội dung người dùng vào biểu thức chính quy hay thực hiện chỉ dẫn trong văn bản.
+
+| Mã | Điều kiện |
+| --- | --- |
+| credential_request | Động từ yêu cầu chia sẻ đi kèm OTP, mật khẩu, PIN hoặc mã xác thực |
+| urgent_transfer | Chuyển tiền hoặc thanh toán kèm áp lực thời gian |
+| account_threat | Cảnh báo sắp khóa tài khoản hoặc thẻ |
+| bank_claim | Nhắc đại diện ngân hàng gần một trong ba tín hiệu trên, tối đa 200 điểm mã |
+| job_fee | Đề nghị ứng tiền, cọc hoặc phí gần ngữ cảnh tuyển dụng trong phạm vi 120 ký tự chuẩn hóa |
+| guaranteed_return | Cam kết lợi nhuận hoặc lãi theo ngày |
+
+Kiểm tra tối đa 100 ký tự chuẩn hóa phía trước để giảm nhầm cảnh báo, phủ định và giao dịch đã xảy ra. Các cửa sổ này là lựa chọn thử nghiệm, chưa hiệu chỉnh trên dữ liệu thực. Có thể bỏ sót ý nghĩa qua nhiều câu, tiếng lóng và cách viết né quy tắc. Không suy ra danh tính, xác suất hay mức rủi ro. Phiên bản bộ quy tắc là nguồn của tín hiệu.
+
 ## Luồng mục tiêu (§7–11, §14)
 
 ~~~mermaid
