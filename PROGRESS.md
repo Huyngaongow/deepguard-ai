@@ -1,6 +1,13 @@
 # Tiến độ · 27/12/2026
 
-**MVP 2.4 đã triển khai local, chờ duyệt.** Các thay đổi 2.3 đã được chủ dự án commit đến 5dced5d.
+**MVP 2.5 đã triển khai local, chờ duyệt.** Repo sạch tại 9286f1e trước mốc này.
+
+## Milestone 2.5 · 27/12/2026
+
+- Alembic 0003, worker Docker riêng dùng hàng đợi PostgreSQL, tiến trình phân tích giới hạn 10 giây, tối đa 3 lượt và phục hồi lượt bỏ dở sau 30 giây. Thêm GET /events và /result dưới từng yêu cầu. Không thêm dependency hoặc dịch vụ bên ngoài.
+- Đã sửa lỗi PostgreSQL suy luận kiểu status không đồng nhất. Chạy lại Ruff đạt, pytest 115/115 với PostgreSQL tạm, smoke HTTP trước/sau migration đạt. Gồm thử tranh chấp, lỗi agent, hết hạn, xóa, ghi muộn và thử lại. Test ép timeout bằng hạn 0 giây, mô phỏng mất worker bằng cách đẩy available_at về quá khứ.
+- Compose migrate thoát 0, worker Up, API/web/DB healthy. 4/4 Node HTTP qua. Cả text và URL có đủ queued → running → completed. Tín hiệu lưu trùng với kết quả trực tiếp. Chưa diễn tập dừng đột ngột container hoặc mất DB trong khi ghi.
+- Hiện điều phối một agent quy tắc. DELETE ngăn ghi muộn nhưng tiến trình đang chạy có thể tiếp tục đến khi kết thúc hoặc timeout. Chưa có giám sát nhịp worker, đánh giá tải, chấm điểm hay báo cáo. Sau duyệt chuyển sang 2.6 kiểm chứng và tính điểm.
 
 ## Milestone 2.4 · 27/12/2026
 

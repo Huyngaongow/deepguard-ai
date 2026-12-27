@@ -4,7 +4,7 @@
 
 An agentic, multimodal AI system for online scam detection, deepfake analysis, and identity fraud risk assessment.
 
-**MVP 2.4** có Content & Link Agent kết hợp quy tắc văn bản tiếng Việt và URL cục bộ. Trang chủ chỉ hiển thị trạng thái hệ thống. Chưa có chấm điểm hay báo cáo rủi ro.
+**MVP 2.5** tự động phân tích văn bản và URL bằng Content & Link Agent chạy nền. API cung cấp lịch sử trạng thái và tín hiệu lưu trong PostgreSQL. Trang chủ chỉ hiển thị trạng thái API và DB. Chưa có chấm điểm hay báo cáo rủi ro.
 
 [Đặc tả](docs/PROJECT_SPEC.md) · [Kiến trúc và ERD](docs/ARCHITECTURE.md) · [Lộ trình](ROADMAP.md) · [Tiến độ](PROGRESS.md) · [Quy tắc](AGENTS.md)
 
@@ -19,7 +19,7 @@ docker compose ps -a
 
 Mở [DeepGuard AI](http://127.0.0.1:3000) và [kiểm tra DB](http://127.0.0.1:8000/ready). Web, API và DB cần báo healthy. Tác vụ migrate chạy Alembic một lần và thoát với mã 0. Nếu đã có server chạy trực tiếp trên cổng 3000 hoặc 8000, dừng server đó trước. Lần build đầu cần Internet để tải image và thư viện. Không cần cài PostgreSQL hay tạo .env trên host.
 
-Nếu có Node 24 trên máy, chạy `node --test scripts/check-compose.mjs` để kiểm tra API, trạng thái hiển thị trên web và CSS qua HTTP. Nếu khởi động lỗi, xem `docker compose logs --tail 50 db migrate api web` và kiểm tra Docker Desktop đang chạy.
+Worker cần có trạng thái Up. Nếu có Node 24 trên máy, chạy `node --test scripts/check-compose.mjs scripts/check-analyses.mjs` để kiểm tra web và luồng xử lý nền. Nếu khởi động lỗi, xem `docker compose logs --tail 50 db migrate worker api web`. Endpoint /ready chỉ xác nhận DB và schema API. Nếu yêu cầu nằm ở queued, kiểm tra worker và đảm bảo migration 0003 đã chạy.
 
 Để dừng và giữ dữ liệu, dùng `docker compose down`. Chạy lại lệnh up ở trên để khởi động. Hai volume pgdata và credentials lưu cụm PostgreSQL và mật khẩu ứng dụng tự sinh. Giữ chúng cùng nhau. Không dùng tùy chọn -v khi cần giữ dữ liệu. Người có quyền quản lý Docker trên máy có thể đọc volume. Cấu hình này chỉ dành cho phát triển local.
 
@@ -31,6 +31,8 @@ Khi /ready trả 200, chạy `node --test scripts/check-analyses.mjs` từ thư 
 |---|---|
 | POST /api/v1/analyses | 202, Location và biên nhận gồm id, kind, status, created_at, expires_at |
 | GET /api/v1/analyses/{id} | 200 kèm biên nhận nếu đúng phiên và còn hạn |
+| GET /api/v1/analyses/{id}/events | 200 với danh sách sự kiện theo thứ tự, thời điểm, số lần chạy và mã lỗi nếu có |
+| GET /api/v1/analyses/{id}/result | 200 với status và result. Trước khi hoàn thành hoặc khi lỗi, result là null |
 | GET /api/v1/analyses/{id}/text-signals | 200 với tín hiệu văn bản. URL, sai phiên hoặc hết hạn trả 404 |
 | GET /api/v1/analyses/{id}/url-signals | 200 với tín hiệu URL. Văn bản, sai phiên hoặc hết hạn trả 404 |
 | GET /api/v1/analyses/{id}/content-signals | 200 với kết quả tổng hợp cho văn bản hoặc URL đúng phiên, còn hạn |
@@ -39,6 +41,13 @@ Khi /ready trả 200, chạy `node --test scripts/check-analyses.mjs` từ thư 
 Mỗi phiên dùng một mã bí mật ngẫu nhiên 32 byte do client tạo, mã hóa thành 64 ký tự hex thường và gửi trong `Authorization: Bearer <token>`. Giữ kín và dùng cùng token để đọc hoặc xóa. POST cần thêm `Idempotency-Key` dạng UUID v4 và `Content-Type: application/json`. Mẫu thân yêu cầu là `{"kind":"text","content":"Tin nhắn kiểm thử"}` hoặc `{"kind":"url","content":"https://example.invalid/"}`.
 
 Giới hạn 64 KiB mỗi JSON, tối đa 10.000 ký tự nội dung, URL HTTP(S) tối đa 2.083 ký tự và không có thông tin đăng nhập. Hệ thống không mở URL. Gửi lại cùng phiên, khóa và nội dung khi còn hạn trả về cùng ID. Đổi nội dung với khóa đó trả 409. Sai phiên, đã xóa và hết hạn đều trả 404 nếu token đúng định dạng. Lỗi trả code, message và request_id. Khi có 429, chờ theo Retry-After.
+
+### Theo dõi xử lý nền
+
+1. POST tạo yêu cầu ở trạng thái queued. Worker tự lấy việc khi đến lượt. Gửi lại cùng khóa hợp lệ trả cùng ID và trạng thái hiện tại.
+2. Dùng GET trên Location mỗi 1–2 giây với cùng Authorization. Khi worker nhận việc, trạng thái chuyển sang running. Nếu công việc xong nhanh, dùng GET trên Location nối thêm `/events` để xem các bước đã xảy ra.
+3. Dừng hỏi khi completed hoặc failed. Đọc `/result` để lấy kết quả đã lưu. completed có thể đi kèm coverage partial hoặc insufficient_evidence. Khi failed, xem trường error trong sự kiện cuối. Không suy ra nội dung an toàn từ lỗi.
+4. DELETE xóa cả yêu cầu, lịch sử và kết quả. Nếu xóa trong lúc chạy, phép tính cục bộ đã bắt đầu có thể vẫn kết thúc nhưng không thể ghi lại dữ liệu. Khi hết hạn, các đường dẫn trên trả 404.
 
 ### Phân tích tin nhắn kèm liên kết
 
@@ -66,7 +75,7 @@ Kết quả có source là vi-rules-v1. Mỗi phần tử signals có code, reas
 
 Ví dụ với “Hãy gửi mã OTP cho tôi.”, quy tắc credential_request đánh dấu “gửi mã OTP”. signals_found chỉ cho biết có cụm từ phù hợp. insufficient_evidence nghĩa là chưa đủ dữ kiện, không xác nhận an toàn. Quy tắc có thể hiểu sai trích dẫn, phủ định và cách viết mới.
 
-GET tính tín hiệu tại chỗ, không đổi trạng thái queued của luồng phân tích đầy đủ. Chưa có worker xử lý. Khi nâng từ Foundation, chạy lại Compose với --build hoặc nâng Alembic lên head nếu chạy trực tiếp.
+Ba endpoint đuôi -signals vẫn tính trực tiếp để đối chiếu, độc lập với worker. Ưu tiên /result khi dùng quy trình nền. Khi nâng từ phiên bản trước, chạy lại Compose với --build hoặc nâng Alembic lên head nếu chạy trực tiếp.
 
 ## Chạy trực tiếp trên Windows với PowerShell
 
@@ -92,6 +101,13 @@ Set-Location apps/web
 $env:NEXT_TELEMETRY_DISABLED='1'
 npm.cmd ci
 npm.cmd run dev
+~~~
+
+Sau khi cấu hình DB như mục dưới và chạy migration, mở cửa sổ thứ ba tại gốc dự án để chạy worker. Worker dùng cùng apps/api/.env với API.
+
+~~~powershell
+Set-Location apps/api
+.venv\Scripts\python.exe -m deepguard.worker
 ~~~
 
 Mở [trang chủ](http://127.0.0.1:3000) và chọn **Kiểm tra lại kết nối**. Khi chưa cấu hình DB, trang hiện API đã kết nối và DB chưa sẵn sàng. Nếu đổi cổng API, đặt API_ORIGIN trong apps/web/.env.local rồi khởi động lại web. Dùng Ctrl+C để dừng mỗi tiến trình.

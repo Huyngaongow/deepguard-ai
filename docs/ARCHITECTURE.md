@@ -13,11 +13,12 @@ flowchart LR
  Browser --> Web[Next.js SSR]
  Web -->|GET health và ready| API[FastAPI]
  API --> PG[(PostgreSQL 17)]
- API -. MVP .-> Queue[Redis / worker]
- Queue -.-> Graph[Orchestrator]
+ PG -->|Nhận việc| Queue[Worker]
+ Queue --> Graph[Orchestrator]
+ Graph --> Agent[Content & Link]
  Graph -.-> Models[Inference cô lập]
  Queue -.-> Store[(Object storage riêng)]
- Graph -.-> PG
+ Graph -->|Ghi trạng thái và kết quả| PG
 ~~~
 
 Nét đứt là thiết kế tương lai. Web chỉ gọi hai đường dẫn cố định từ server, không chuyển cookie, không theo redirect. Không cần mở CORS. API trả mã 503 chung khi DB chưa sẵn sàng. Không cache trạng thái. Log dùng mẫu route, HTTP status, request ID do server tạo. Tắt access log của Uvicorn để tránh ghi query. Chỉ chạy local, chưa có xác thực hay giới hạn tần suất. Trước khi mở mạng phải thêm HTTPS, hạn mức, kiểm soát tài liệu API và lọc log tại proxy.
@@ -34,19 +35,19 @@ Nét đứt là thiết kế tương lai. Web chỉ gọi hai đường dẫn c�
 
 [Compose](https://docs.docker.com/compose/how-tos/startup-order/) chờ PostgreSQL nhận kết nối TCP, sau đó chạy Alembic bằng image xây từ cùng Dockerfile với API. API chỉ bắt đầu sau migration thành công. Web đợi /ready trả 200. Khi dịch vụ mất kết nối sau khởi động, web vẫn có thể hiển thị trạng thái lỗi. Healthcheck không tự khôi phục dịch vụ.
 
-Web dùng Next standalone trong Docker, giữ next start cho quy trình trực tiếp. Web gọi http://api:8000 qua mạng frontend. PostgreSQL chỉ tham gia mạng data nội bộ với API và migrate. Không ánh xạ cổng DB lên host. Dockerfile dùng build nhiều giai đoạn, lọc build context theo danh sách cho phép và chạy web/API bằng UID không phải root.
+Web dùng Next standalone trong Docker, giữ next start cho quy trình trực tiếp. Web gọi http://api:8000 qua mạng frontend. PostgreSQL chỉ tham gia mạng data nội bộ với API, migrate và worker. Không ánh xạ cổng DB lên host. Dockerfile dùng build nhiều giai đoạn, lọc build context theo danh sách cho phép và chạy web/API bằng UID không phải root.
 
 Lúc tạo cụm mới, init script tạo role deepguard sở hữu DB riêng, không có quyền superuser. API và migrate cùng đọc mật khẩu ngẫu nhiên từ volume chỉ đọc, không đóng gói vào image. Tách quyền runtime và migration, quản lý bí mật tập trung và backup là điều kiện trước production. Không dùng dữ liệu thật trên stack local này.
 
 ## 2.1 · Tiếp nhận trên máy phát triển
 
-Migration 0002 thêm owner_hash, retry_key và content vào analysis_requests. Dòng cũ chỉ có metadata vẫn hợp lệ và không thể được đọc qua API phiên khách. Readiness yêu cầu 0002. Hạ về 0001 làm mất nội dung và quyền phiên, chỉ thử trên DB tạm.
+Migration 0002 thêm owner_hash, retry_key và content vào analysis_requests. Dòng cũ chỉ có metadata vẫn hợp lệ và không thể được đọc qua API phiên khách. Hạ về 0001 làm mất nội dung và quyền phiên, chỉ thử trên DB tạm.
 
 - Client sinh bí mật 256 bit bằng bộ sinh ngẫu nhiên an toàn. Server lưu SHA-256 của token và truy vấn theo cả ID lẫn hash. Ai giữ token đều dùng được phiên, chưa xác minh danh tính. Không dùng cookie hay nhận token qua URL.
 - UNIQUE (owner_hash, retry_key) và ON CONFLICT tuần tự hóa các lần gửi lại trong PostgreSQL. Nội dung khác trả 409. Sau xóa hoặc hết hạn có thể dùng lại khóa để nhận ID mới. Khi thêm bảng con cần chuyển xử lý hết hạn sang xóa dây chuyền trước khi cấp ID mới.
 - Giới hạn chung mỗi tiến trình local trong 60 giây là 30 POST và 180 lượt còn lại trên nhóm analyses. Đọc có giới hạn trước khi parse JSON kể cả khi không có Content-Length. Trước khi phục vụ nhiều người cần hạn mức phân tán theo phiên và nguồn, cùng giới hạn ở proxy.
 - Chỉ thử bằng dữ liệu tổng hợp. Nội dung dạng rõ, TTL thử nghiệm 15 phút theo giờ DB. Truy vấn lọc hạn trực tiếp. Tác vụ dọn chạy khi mở API rồi mỗi 60 giây, thử lại nếu DB lỗi. DELETE xóa dòng logic, không đảm bảo xóa vật lý trong WAL hay backup. Phải chốt lưu trữ và bảo vệ dữ liệu trước thử nghiệm người thật.
-- queued là trạng thái lưu của yêu cầu. Chưa tự động chuyển trạng thái, phân tích hoặc gửi dữ liệu ngoài. Hợp đồng và mã thử ở README và scripts/check-analyses.mjs.
+- queued là trạng thái ban đầu. Hợp đồng và mã thử ở README và scripts/check-analyses.mjs.
 
 ## 2.2 · Tín hiệu văn bản Việt
 
@@ -84,13 +85,24 @@ Nguồn đối chiếu thủ công ngày 27/12/2026 cho url-rules-v1 gồm [Viet
 
 ## 2.4 · Content & Link Agent
 
-GET /api/v1/analyses/{id}/content-signals dùng chung truy vấn kiểm tra phiên, TTL và loại với hai endpoint riêng. Sau khi trả kết nối DB, hàm analyze_content chọn công cụ theo loại đầu vào. Chạy đồng bộ, tất định và không dùng LLM. Không cập nhật trạng thái hoặc lưu thêm kết quả. Orchestrator có thể gọi trực tiếp hàm này ở 2.5.
+GET /api/v1/analyses/{id}/content-signals dùng chung truy vấn kiểm tra phiên, TTL và loại với hai endpoint riêng. Sau khi trả kết nối DB, hàm analyze_content chọn công cụ theo loại đầu vào. Chạy đồng bộ, tất định và không dùng LLM. Endpoint này không cập nhật trạng thái hoặc lưu thêm kết quả. Worker dùng cùng hàm trong tiến trình con.
 
 1. URL đơn đi thẳng tới công cụ URL. Với văn bản, lấy vị trí các chuỗi HTTP(S), bỏ dấu câu cuối và ngoặc đóng thừa, giữ cặp ngoặc cân bằng. Che mỗi điểm mã của liên kết bằng một dấu chấm trước khi tìm tín hiệu văn bản. Cách này giữ chỉ số gốc và ngăn ghép hai nửa cụm từ qua URL.
 2. Giới hạn 20 ứng viên khác nhau theo thứ tự xuất hiện để khống chế số lần phân tích. Bộ nhớ đệm chỉ tồn tại trong một lần gọi, dùng nguyên chuỗi làm khóa để không gộp nhầm đường dẫn hay tham số khác nhau. Dữ liệu lỗi hoặc vượt ngân sách dẫn đến coverage partial. Các lỗi lập trình không được chuyển thành kết quả thiếu bằng chứng.
 3. Cộng vị trí bắt đầu URL vào khoảng bằng chứng cục bộ. Gom theo cặp nguồn và mã quy tắc, giữ nhiều khoảng. Endpoint văn bản riêng vẫn trả một lần khớp đầu cho mỗi nhóm. Endpoint tổng hợp trả mọi lần khớp văn bản hợp lệ và kết quả của bộ URL 2.3 cho từng lần xuất hiện. Không trả lại URL, token, OTP hoặc nội dung gốc.
 
 Giới hạn hiện tại gồm tên miền thiếu giao thức, URL bị ngắt dòng, dấu câu cuối vốn thuộc đường dẫn và biên dạng văn bản phức tạp. Không mở đích, không suy ra mức rủi ro từ số nhóm. Chưa có bộ điều phối, xác minh độc lập, mô hình phân loại hay đánh giá chất lượng trên dữ liệu đại diện.
+
+## 2.5 · Điều phối và phục hồi tác vụ
+
+Với một agent và một tác vụ cho mỗi yêu cầu, dùng ngay hàng analysis_requests làm hàng đợi để ghi nhận yêu cầu và tạo việc trong cùng giao dịch. Migration 0003 thêm attempt, available_at, events và result, cùng index riêng cho công việc queued/running. API kiểm tra revision 0003. Kết quả và sự kiện JSONB dùng chung TTL với nội dung, không tạo bản sao đầu vào. Hạ 0003 sẽ mất lịch sử và kết quả. Chỉ thử hạ trên DB tạm.
+
+1. Worker kiểm tra việc mỗi 0,5 giây khi rảnh. [PostgreSQL FOR UPDATE SKIP LOCKED](https://www.postgresql.org/docs/17/sql-select.html) cho phép nhiều worker nhận các hàng khác nhau. Worker chỉ lấy text và url có chủ sở hữu, còn hạn. Giao dịch nhận việc tăng attempt, ghi sự kiện running và đặt available_at sau 30 giây. Khóa hàng được thả trước khi phân tích.
+2. Chạy agent_task trong [tiến trình con Python](https://docs.python.org/3.12/library/subprocess.html) có hạn 10 giây. Chuyển nội dung qua stdin, không chèn vào dòng lệnh. Worker kiểm tra schema ContentSignals của đầu ra. Trong Compose worker chỉ tham gia mạng data nội bộ. Tiến trình con dùng cùng quyền hệ điều hành với worker, chưa đủ cô lập để chạy mã hoặc bộ giải mã tệp không tin cậy.
+3. Nếu quá giờ, thử lại sau 1 rồi 2 giây, tối đa 3 lần chạy tính cả lần đầu. Lỗi agent hoặc sai schema trả agent_error và dừng. Khi worker chết hoặc mất DB trước lúc lưu, một worker có thể nhận lại sau khi quyền xử lý hết hạn. Sự kiện ghi lease_expired. Một công việc có thể được tính lại. Chỉ lượt đang giữ quyền, đúng ID, attempt và còn TTL được ghi kết quả. Khi DB tạm mất kết nối, vòng lặp chờ 3 giây rồi thử lại.
+4. Ghi trạng thái cuối, kết quả và sự kiện trong cùng UPDATE. completed chỉ có nghĩa bước phân tích tín hiệu đã xong. Việc không có tín hiệu khác với lỗi worker. DELETE xóa hàng ngay, không dừng tức thì tiến trình con. Ghi muộn sẽ không có hiệu lực. Khi dùng lại khóa sau hết hạn, cấp UUID mới và đặt lại toàn bộ metadata xử lý.
+
+GET /events trả lịch sử theo thứ tự, sự kiện queued đầu tiên lấy từ created_at. GET /result chỉ đọc kết quả đã lưu. Ba đường dẫn -signals vẫn cho phép tính trực tiếp. Hệ thống chưa có báo cáo chấm điểm, SSE, worker heartbeat hay hàng đợi dành cho media. Đánh giá Redis/Celery hoặc LangGraph khi có nhiều nhánh xử lý hoặc tải đo được vượt nhu cầu hiện tại.
 
 ## Luồng mục tiêu (§7–11, §14)
 
@@ -108,7 +120,7 @@ flowchart TD
  Response --> Report[Báo cáo và khuyến nghị]
 ~~~
 
-POST /api/v1/analyses dự kiến trả 202 và ID. Ràng buộc khóa idempotency theo chủ sở hữu. GET theo ID trả trạng thái, events và report phải kiểm tra cùng chủ sở hữu. DELETE hủy worker và xóa dữ liệu liên quan. Chuẩn hóa lỗi có code, message an toàn và request ID. Chỉ thêm history có phân trang và feedback khi có đồng ý lưu.
+POST /api/v1/analyses trả 202 và ID. Ràng buộc khóa idempotency theo chủ sở hữu. GET theo ID, events và result kiểm tra cùng chủ sở hữu. DELETE xóa dữ liệu và ngăn ghi kết quả muộn. Chuẩn hóa lỗi có code, message an toàn và request ID. Chỉ thêm history có phân trang và feedback khi có đồng ý lưu.
 
 ## ERD mục tiêu (§15)
 
@@ -127,7 +139,7 @@ erDiagram
  Users o|--o{ AuditLogs : acts
 ~~~
 
-Chỉ analysis_requests có trong migration 0001. UUID PK, kind và status có CHECK, created_at và expires_at có múi giờ, hạn sau thời điểm tạo, index theo hạn. Chưa có dữ liệu người dùng hay tác vụ dọn tự động. Không tạo trước các bảng chưa dùng.
+Migration 0001 tạo analysis_requests với UUID PK, kind và status có CHECK, created_at và expires_at có múi giờ, hạn sau thời điểm tạo, index theo hạn. Từ 0002 API dọn yêu cầu hết hạn. Từ 0003 hàng này chứa cả lịch sử và kết quả worker. Các bảng còn lại trong ERD là thiết kế mục tiêu.
 
 Dự kiến UUID PK từng bảng, FK ở phía con với index, UNIQUE FK cho quan hệ 1:1. Index (owner_id, created_at) cho lịch sử và (status, created_at) cho hàng đợi. Điểm CHECK 0–100 khi có giá trị. Evidence giữ tham chiếu vị trí, nguồn, thời điểm, phiên bản mô hình và độ tin cậy. Tệp ở bucket riêng, chỉ lưu object key. Xóa dây chuyền kết quả theo request, xóa object qua hàng đợi có retry và đối soát. Danh mục nguồn dùng chung tách khỏi dữ liệu người dùng. Audit tối thiểu không chứa nội dung.
 
