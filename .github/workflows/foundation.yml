@@ -1,0 +1,37 @@
+name: Foundation
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - name: Web
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+      - name: API and HTTP integration
+        working-directory: apps/api
+        run: |
+          python -m pip install uv==0.14.0
+          uv sync --locked
+          uv run --locked ruff check
+          uv run --locked ruff format --check
+          export PATH="$(pg_config --bindir):$PATH"
+          uv run --locked python tests/run_postgres.py --smoke
