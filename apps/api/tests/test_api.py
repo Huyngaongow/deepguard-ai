@@ -43,6 +43,8 @@ def test_migration(monkeypatch):
         assert client.get("/ready").status_code == 503
         command.upgrade(config, "0001")
         assert client.get("/ready").status_code == 503
+        command.upgrade(config, "0002")
+        assert client.get("/ready").status_code == 503
         command.upgrade(config, "head")
         assert client.get("/ready").json() == {"status": "ready"}
         with engine.connect() as conn:
@@ -59,6 +61,8 @@ def test_migration(monkeypatch):
                 conn.execute(
                     text("insert into analysis_requests(kind,expires_at) values ('text',now())")
                 )
+        command.downgrade(config, "0002")
+        assert client.get("/ready").status_code == 503
         command.downgrade(config, "0001")
         assert client.get("/ready").status_code == 503
         command.downgrade(config, "base")

@@ -32,10 +32,11 @@ def ready(engine: Engine | None) -> bool:
             revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
             connection.execute(
                 text(
-                    "SELECT id, status, owner_hash, retry_key, content "
+                    "SELECT id, status, owner_hash, retry_key, content, attempt, "
+                    "available_at, events, result "
                     "FROM analysis_requests LIMIT 0"
                 )
             )
-            return revision == "0002"
+            return revision == "0003"
     except SQLAlchemyError:
         return False
