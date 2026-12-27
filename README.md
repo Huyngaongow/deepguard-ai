@@ -4,7 +4,7 @@
 
 An agentic, multimodal AI system for online scam detection, deepfake analysis, and identity fraud risk assessment.
 
-**MVP 2.2** tiếp nhận văn bản và URL, tìm dấu hiệu đáng ngờ trong văn bản tiếng Việt bằng quy tắc cục bộ. Trang chủ chỉ hiển thị trạng thái hệ thống. Chưa chạy agent, chấm điểm hoặc tạo báo cáo.
+**MVP 2.3** tìm dấu hiệu đáng ngờ trong văn bản tiếng Việt và URL bằng quy tắc cục bộ. Trang chủ chỉ hiển thị trạng thái hệ thống. Chưa chạy agent, chấm điểm hoặc tạo báo cáo.
 
 [Đặc tả](docs/PROJECT_SPEC.md) · [Kiến trúc và ERD](docs/ARCHITECTURE.md) · [Lộ trình](ROADMAP.md) · [Tiến độ](PROGRESS.md) · [Quy tắc](AGENTS.md)
 
@@ -32,11 +32,20 @@ Khi /ready trả 200, chạy `node --test scripts/check-analyses.mjs` từ thư 
 | POST /api/v1/analyses | 202, Location và biên nhận gồm id, kind, status, created_at, expires_at |
 | GET /api/v1/analyses/{id} | 200 kèm biên nhận nếu đúng phiên và còn hạn |
 | GET /api/v1/analyses/{id}/text-signals | 200 với tín hiệu văn bản. URL, sai phiên hoặc hết hạn trả 404 |
+| GET /api/v1/analyses/{id}/url-signals | 200 với tín hiệu URL. Văn bản, sai phiên hoặc hết hạn trả 404 |
 | DELETE /api/v1/analyses/{id} | 204 khi xóa thành công |
 
 Mỗi phiên dùng một mã bí mật ngẫu nhiên 32 byte do client tạo, mã hóa thành 64 ký tự hex thường và gửi trong `Authorization: Bearer <token>`. Giữ kín và dùng cùng token để đọc hoặc xóa. POST cần thêm `Idempotency-Key` dạng UUID v4 và `Content-Type: application/json`. Mẫu thân yêu cầu là `{"kind":"text","content":"Tin nhắn kiểm thử"}` hoặc `{"kind":"url","content":"https://example.invalid/"}`.
 
 Giới hạn 64 KiB mỗi JSON, tối đa 10.000 ký tự nội dung, URL HTTP(S) tối đa 2.083 ký tự và không có thông tin đăng nhập. Hệ thống không mở URL. Gửi lại cùng phiên, khóa và nội dung khi còn hạn trả về cùng ID. Đổi nội dung với khóa đó trả 409. Sai phiên, đã xóa và hết hạn đều trả 404 nếu token đúng định dạng. Lỗi trả code, message và request_id. Khi có 429, chờ theo Retry-After.
+
+### Kiểm tra URL cục bộ
+
+Gửi POST với `{"kind":"url","content":"https://example.invalid/?next=https%3A%2F%2Fother.invalid"}`. Gọi GET trên đường dẫn Location nối thêm `/url-signals`, giữ nguyên Authorization. Sau khi cập nhật Docker, chạy `node --test scripts/check-analyses.mjs` để thử tự động cả URL và văn bản.
+
+Trong ví dụ này, quy tắc external_target đánh dấu tên tham số next vì giá trị chứa URL có máy chủ khác. Bộ kiểm tra không thực hiện chuyển hướng, truy vấn DNS hay tra cứu danh tiếng. Kết quả có source là url-rules-v1. Mỗi tín hiệu trả mã, lý do và vị trí [start, end) theo điểm mã Unicode trong chuỗi gốc. Phản hồi không chứa URL, giá trị tham số hoặc nội dung trang.
+
+Sáu nhóm quy tắc kiểm tra HTTP, địa chỉ IP, liên kết rút gọn, trộn hệ chữ, tên giống thương hiệu và tham số chứa đích ngoài. Danh sách đối chiếu còn nhỏ, xem [phạm vi quy tắc](docs/ARCHITECTURE.md#23--tín-hiệu-url). Một tín hiệu riêng lẻ chưa chứng minh lừa đảo. insufficient_evidence không đảm bảo liên kết an toàn.
 
 ### Đọc tín hiệu văn bản
 

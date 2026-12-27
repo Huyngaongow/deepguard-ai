@@ -65,6 +65,23 @@ vi-rules-v1 dùng casefold, NFKD, quy đổi đ, bỏ dấu kết hợp và ký 
 
 Kiểm tra tối đa 100 ký tự chuẩn hóa phía trước để giảm nhầm cảnh báo, phủ định và giao dịch đã xảy ra. Các cửa sổ này là lựa chọn thử nghiệm, chưa hiệu chỉnh trên dữ liệu thực. Có thể bỏ sót ý nghĩa qua nhiều câu, tiếng lóng và cách viết né quy tắc. Không suy ra danh tính, xác suất hay mức rủi ro. Phiên bản bộ quy tắc là nguồn của tín hiệu.
 
+## 2.3 · Tín hiệu URL
+
+GET /api/v1/analyses/{id}/url-signals dùng chung truy vấn kiểm tra chủ sở hữu, loại yêu cầu và TTL với text-signals. Chỉ chạy hàm phân tích sau khi trả kết nối DB. Không lưu thêm dữ liệu, thay đổi trạng thái, phân giải DNS, truy cập URL hay theo chuyển hướng. Dữ liệu thử chỉ dùng cục bộ.
+
+POST và GET dùng cùng hàm parse_url. [Pydantic HttpUrl](https://docs.pydantic.dev/latest/api/networks/) chuẩn hóa host, gồm IDN và một số dạng viết IP. Loại thông tin đăng nhập kể cả dấu @ trống trong phần máy chủ, nhãn rỗng, nhãn dài hơn 63 ký tự ASCII sau chuẩn hóa và host dài hơn 253 ký tự. URL cũ không còn hợp lệ trả 422 khi đọc tín hiệu. Dấu chấm cuối và chữ hoa không ảnh hưởng so khớp host. Vị trí bằng chứng được tính trên chuỗi gốc.
+
+| Mã | Dấu hiệu và giới hạn |
+| --- | --- |
+| plain_http | Scheme HTTP. HTTPS cũng có thể xuất hiện trên trang giả mạo. |
+| ip_host | Máy chủ là IPv4 hoặc IPv6. IP có thể được dùng hợp lệ. |
+| short_link | Host trùng bit.ly hoặc tinyurl.com và đường dẫn khác gốc. Chưa biết đích cuối. |
+| mixed_script | Một nhãn trộn ít nhất hai hệ chữ Latin, Cyrillic và Hy Lạp. Không đánh dấu chỉ vì có dấu tiếng Việt hay Punycode. |
+| brand_mismatch | Nhãn trùng tên tham chiếu hoặc biến thể giới hạn sau đổi vài ký tự và xét dấu gạch nối, nằm ngoài miền và miền con tham chiếu. Có thể nhầm miền hợp lệ khác của cùng tổ chức. |
+| external_target | Một tham số redirect, redirect_uri, redirect_url, next, returnurl, url hoặc target chứa URL HTTP(S) hay //host khác máy chủ. Tách trước khi giải mã một lần. Chỉ đánh dấu tên khóa đầu tiên phù hợp. Không thể xác nhận hành vi của server. |
+
+Nguồn đối chiếu thủ công ngày 27/12/2026 cho url-rules-v1 gồm [Vietcombank](https://vietcombank.com.vn/), [BIDV](https://www.bidv.com.vn/), [Bitly](https://support.bitly.com/hc/en-us/articles/4408507361165-How-do-I-change-my-default-domain-for-creating-links) và [TinyURL](https://tinyurl.com/). Danh sách tĩnh chỉ dùng để so sánh chuỗi. Không cấp trạng thái an toàn cho miền trùng khớp. Chưa bao phủ mọi thương hiệu, miền rút gọn hay ký tự tương tự.
+
 ## Luồng mục tiêu (§7–11, §14)
 
 ~~~mermaid

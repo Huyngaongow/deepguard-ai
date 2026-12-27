@@ -1,6 +1,12 @@
 # Tiến độ · 27/12/2026
 
-**MVP 2.2 đã triển khai local, chờ duyệt.** Repo sạch tại c19a9ae trước mốc này.
+**MVP 2.3 đã triển khai local, chờ duyệt.** Repo sạch tại 835a26a trước mốc này.
+
+## Milestone 2.3 · 27/12/2026
+
+- GET /api/v1/analyses/{id}/url-signals dùng chung kiểm tra quyền, TTL và loại đầu vào với text-signals. Sáu quy tắc url-rules-v1 kiểm tra HTTP, IP, liên kết rút gọn, trộn hệ chữ, tên tương tự thương hiệu và tham số chứa máy chủ khác. Không truy cập đích. Trả vị trí và lý do, không trả URL. Không đổi DB hoặc dependency.
+- Ruff check và format đạt. 87/87 pytest với DB tạm, gồm 34 ca trong test_url_signals.py chặn getaddrinfo, connect và connect_ex. Smoke HTTP trước và sau migration đạt. Compose build và 4/4 bài HTTP đạt, gồm kiểm tra vị trí tên tham số và xóa yêu cầu.
+- Phạm vi đối chiếu tĩnh gồm hai tên ngân hàng và hai miền rút gọn. Chưa xác minh chuyển hướng hay danh tiếng, chưa đánh giá trên tập URL thực tế. Trạng thái queued chưa đổi. Mốc tiếp theo sau duyệt là 2.4 Content & Link.
 
 ## Milestone 2.2 · 27/12/2026
 
