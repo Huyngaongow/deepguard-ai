@@ -175,8 +175,45 @@ def test_expiry(store):
             params,
         )
     assert client.get(path, headers=key).status_code == 404
+    assert client.get(path + "/text-signals", headers=key).status_code == 404
     assert client.delete(path, headers=key).status_code == 404
     purge(engine)
     with engine.connect() as conn:
         assert not conn.scalar(text("SELECT 1 FROM analysis_requests WHERE id=:id"), params)
     assert client.post(PATH, headers=key, json=TEXT).headers["location"] != path
+
+
+def test_text_signals_are_private(store, caplog):
+    caplog.set_level("INFO", logger="uvicorn.error")
+    client, _ = store
+    key = headers()
+    body = {"kind": "text", "content": "Gửi OTP 123456. Chuyển tiền ngay."}
+    receipt = client.post(PATH, headers=key, json=body)
+    path = receipt.headers["location"]
+    url = path + "/text-signals"
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=headers()).status_code == 404
+    response = client.get(url, headers=key)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert "123456" not in response.text and body["content"] not in caplog.text
+    assert [s["code"] for s in response.json()["signals"]] == [
+        "credential_request",
+        "urgent_transfer",
+    ]
+    assert client.get(path, headers=key).json() == receipt.json()
+    assert client.delete(path, headers=key).status_code == 204
+    assert client.get(url, headers=key).status_code == 404
+
+
+@pytest.mark.parametrize("body", [TEXT, URL])
+def test_signal_scope(store, body):
+    client, _ = store
+    key = headers()
+    path = client.post(PATH, headers=key, json=body).headers["location"]
+    response = client.get(path + "/text-signals", headers=key)
+    if body["kind"] == "url":
+        assert response.status_code == 404
+    else:
+        assert response.json()["outcome"] == "insufficient_evidence"
+        assert response.json()["signals"] == []

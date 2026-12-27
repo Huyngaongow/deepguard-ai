@@ -5,7 +5,7 @@ import { test } from "node:test";
 const endpoint = "http://127.0.0.1:8000/api/v1/analyses";
 
 for (const [kind, content] of [
-  ["text", "Kiểm tra tiếp nhận dữ liệu tổng hợp"],
+  ["text", "🔎 Hãy gửi mã OTP cho tôi."],
   ["url", "https://example.invalid/kiem-tra"],
 ]) {
   test(`submit, retry, read and delete ${kind}`, async () => {
@@ -34,6 +34,17 @@ for (const [kind, content] of [
       assert.deepEqual(await (await send(endpoint, submission)).json(), receipt);
       assert.deepEqual(await (await send(url, { headers })).json(), receipt);
       assert.equal((await send(url)).status, 401);
+      const signals = await send(url + "/text-signals", { headers });
+      if (kind === "text") {
+        assert.equal(signals.status, 200);
+        const report = await signals.json();
+        assert.equal(report.outcome, "signals_found");
+        const [signal] = report.signals;
+        assert.equal(signal.code, "credential_request");
+        assert.equal(Array.from(content).slice(signal.start, signal.end).join(""), "gửi mã OTP");
+      } else {
+        assert.equal(signals.status, 404);
+      }
     } finally {
       assert.equal((await send(url, { method: "DELETE", headers })).status, 204);
     }
